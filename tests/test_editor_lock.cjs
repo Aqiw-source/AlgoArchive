@@ -49,13 +49,16 @@ async function main() {
     await multi.locator('[data-edit-solution="add"]').click();
     const alternate = '#include <iostream>\nint main(){std::cout << 73;}\n';
     await multi.locator('#code-input').fill(alternate);
-    await multi.locator('#solution-select').selectOption('0');
+    await multi.getByRole('button',{name:'主代码',exact:true}).click();
     assert.equal(await multi.locator('#code-input').inputValue(),problem.code);
-    await multi.locator('#solution-select').selectOption('1');
+    await multi.getByRole('button',{name:'主代码',exact:true}).press('ArrowRight');
+    assert.equal(await multi.locator('.solution-tab:focus').textContent(),'第二解法');
+    assert.equal(await multi.locator('#code-input').inputValue(),alternate);
     await multi.locator('#save-problem').click();
     await multi.waitForFunction(()=>document.querySelector('#save-state')?.classList.contains('saved'));
     await multi.reload();
-    await multi.locator('#solution-select').selectOption('1');
+    await multi.getByRole('button',{name:'主代码',exact:true}).press('ArrowRight');
+    assert.equal(await multi.locator('.solution-tab:focus').textContent(),'第二解法');
     assert.equal(await multi.locator('#code-input').inputValue(),alternate);
     const savedMulti=(await api(`/api/problems/${problem.id}`)).problem;
     assert.equal(savedMulti.code,problem.code);
@@ -69,9 +72,16 @@ async function main() {
     }
     await multi.goto(`${base}/#problems`);
     await multi.locator('[data-problem-preview]').first().press('Enter');
-    await multi.locator('.preview-meta select').selectOption('1');
+    await multi.getByRole('button',{name:'第二解法',exact:true}).click();
     assert.match(await multi.locator('.preview-code').innerText(),/std::cout << 73/);
-    await multi.screenshot({path:path.join(temp,'multi-solution-preview-mobile.png')});
+    if(process.env.ALGOARCHIVE_QA_SCREENSHOTS){
+      const dir=process.env.ALGOARCHIVE_QA_SCREENSHOTS;
+      await multi.locator('dialog[open]').screenshot({path:path.join(dir,'solution-tabs-mobile.png')});
+      await multi.setViewportSize({width:1440,height:1000});
+      await multi.goto(`${base}/#problem/${problem.id}`);
+      await multi.getByRole('button',{name:'第二解法',exact:true}).click();
+      await multi.locator('.solution-picker').screenshot({path:path.join(dir,'solution-tabs-desktop.png')});
+    }
     await multi.close();
     results.push('secondary solution: switch with unsaved input, save, reload, mobile preview, primary code preserved');
     for (const [kind, entity, resource] of [["problem", problem, "problems"], ["snippet", snippet, "algorithm-snippets"]]) {

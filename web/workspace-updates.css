@@ -479,6 +479,19 @@ body:has(#modal[open]) .workspace-nav { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .settings-content [data-settings-anchor].settings-focus-highlight { animation: none; }
 }
-.solution-picker { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:10px 14px; }
-.solution-picker label,.preview-meta label { min-width:0; max-width:100%; }
-.solution-picker select,.preview-meta select { max-width:min(48vw,24em); font:inherit; }
+.solution-picker { padding: 14px clamp(12px, 3vw, 22px) 0; min-width: 0; }
+.solution-heading, .solution-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.solution-heading { justify-content: space-between; margin-bottom: 6px; }
+.solution-heading strong { color: #334155; font-size: 13px; }
+.solution-tools button { background: transparent; color: #42516b; border: 0; border-radius: 5px; padding: 6px 8px; font: inherit; font-size: 13px; cursor: pointer; }
+.solution-tools [data-edit-solution="add"] { color: #304f93; background: #edf2fb; }
+.solution-tools button:hover:enabled { background: #e2e9f4; }
+.solution-tools [data-edit-solution="remove"]:hover:enabled { background: #fbecec; color: #912f35; }
+.solution-tools button:disabled { opacity: .5; cursor: default; }
+.solution-tabs { display: flex; align-items: stretch; gap: 4px; min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; border-bottom: 1px solid #d9dfe9; }
+.solution-tab { flex: 0 0 auto; max-width: min(16em, 75%); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; background: transparent; border: 0; border-bottom: 3px solid transparent; border-radius: 6px 6px 0 0; padding: 9px 15px 7px; color: #4c5668; font: inherit; font-size: 14px; cursor: pointer; }
+.solution-tab:hover { background: #f2f4f8; }
+.solution-tab[aria-pressed="true"] { color: #294785; background: #eaf0fb; border-bottom-color: #4969a5; font-weight: 650; }
+.solution-tab:focus-visible, .solution-tools button:focus-visible { outline: 2px solid #4969a5; outline-offset: -3px; }
+.solution-tabs + [data-preview-source] { margin-top: 10px; }
+.solution-tools [hidden], .preview-actions[hidden] { display: none; }

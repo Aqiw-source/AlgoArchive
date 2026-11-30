@@ -1261,12 +1261,38 @@
     current.code=$('#code-input').value;
     current.language=$('#editor-language').value;
   }
-  function displaySolution(index){
+  function paintSolutionTabs(list, copies, index, choose, focusActive=false){
+    list.replaceChildren(...copies.map((copy,i)=>{
+      const button=document.createElement('button');
+      button.type='button';
+      button.className='solution-tab';
+      button.textContent=copy.name;
+      button.title=copy.name;
+      button.setAttribute('aria-pressed',String(i===index));
+      button.tabIndex=i===index?0:-1;
+      button.onclick=()=>{ if(i!==index)choose(i); };
+      button.onkeydown=event=>{
+        const count=copies.length;
+        const next={ArrowLeft:(i+count-1)%count,ArrowRight:(i+1)%count,Home:0,End:count-1}[event.key];
+        if(next===undefined)return;
+        event.preventDefault();
+        if(next!==i)choose(next);
+      };
+      return button;
+    }));
+    const active=list.children[index];
+    if(focusActive)active.focus({preventScroll:true});
+    const bounds=list.getBoundingClientRect(), tab=active.getBoundingClientRect();
+    if(tab.right>bounds.right)list.scrollLeft+=tab.right-bounds.right;
+    else if(tab.left<bounds.left)list.scrollLeft-=bounds.left-tab.left;
+  }
+  function displaySolution(index, focusActive=false){
     const editor=state.editor, copies=editor.copies;
     editor.activeCopy=index;
-    const select=$('#solution-select');
-    select.replaceChildren(...copies.map((item,i)=>new Option(item.name,String(i))));
-    select.value=String(index);
+    paintSolutionTabs($('#solution-tabs'),copies,index,next=>{
+      captureSolution();
+      displaySolution(next,true);
+    },focusActive);
     for(const button of document.querySelectorAll('[data-edit-solution]:not([data-edit-solution="add"])'))button.hidden=index===0;
     $('#code-input').value=copies[index].code;
     $('#editor-language').value=copies[index].language;
@@ -1277,8 +1303,13 @@
     const editor=state.editor;
     editor.copies=solutionCopies(p);editor.activeCopy=0;
     const toolbar=$('#problem-form .editor-toolbar');
-    toolbar.insertAdjacentHTML('beforebegin','<div class="solution-picker"><label>代码方案 <select id="solution-select"></select></label><button type="button" class="btn small" data-edit-solution="add">添加代码</button><button type="button" class="btn small" data-edit-solution="rename">重命名</button><button type="button" class="btn small danger" data-edit-solution="remove">移除这份代码</button></div>');
-    $('#solution-select').onchange=e=>{captureSolution();displaySolution(Number(e.target.value));};
+    toolbar.insertAdjacentHTML('beforebegin',`<div class="solution-picker">
+      <div class="solution-heading"><strong>代码方案</strong><div class="solution-tools">
+        <button type="button" data-edit-solution="add"><span aria-hidden="true">＋</span> 添加代码</button>
+        <button type="button" data-edit-solution="rename">重命名</button>
+        <button type="button" data-edit-solution="remove" aria-label="移除这份代码">移除</button>
+      </div></div>
+      <div id="solution-tabs" class="solution-tabs" role="group" aria-label="切换代码方案"></div></div>`);
     toolbar.previousElementSibling.onclick=e=>{
       const action=e.target.closest('[data-edit-solution]')?.dataset.editSolution;
       if(!action||editor.entity.code_locked||state.busy)return;
@@ -1295,7 +1326,7 @@
         if(action==='add'){editor.copies.push({name,language:editor.copies[index].language,code:''});index=editor.copies.length-1;}
         else editor.copies[index].name=name;
       }
-      displaySolution(index);
+      displaySolution(index,true);
       $('#code-input').dispatchEvent(new Event('input',{bubbles:true}));
     };
     displaySolution(0);
@@ -1711,23 +1742,20 @@
         ? '<button type="button" class="btn" data-problem-origin-unavailable>原题链接不可用</button>'
         : `<a class="btn" href="${origin}" target="_blank" rel="noopener noreferrer">打开原题 ↗</a>`;
       const copies=solutionCopies(problem);
-      function renderCopy(index){
-      const copy=copies[index],code=copy.code;
-      const hasCode=!!code.trim();
-      state.preview=hasCode?{code}:null;
-      const actions=hasCode?`<div class="preview-actions"><button type="button" class="btn small" data-select-preview-code>${icon('document')}全选</button><button type="button" class="btn small" data-copy-preview-code>${icon('copy')}复制代码</button></div>`:'';
-      const content=hasCode?`<pre class="preview-code" tabindex="0" aria-label="代码预览"><code>${highlightSource(code,copy.language).replace(/\n$/,'')}</code></pre>`:'<div>暂无代码</div>';
-      modal.innerHTML=`${dialogHeader(problemName(problem))}<div class="modal-body problem-code-preview" data-problem-preview-dialog><div class="preview-toolbar"><div class="preview-meta">${badge(problem.platform)}${localStudy?studyBadge(problem):''}${hasCode&&copies.length===1?`<span>${esc(languages[copy.language]||copy.language)}</span>`:''}<span>最近修改 ${time(problem.updated_at)}</span>${problem.code_locked?'<span class="code-lock-status">代码已锁定</span>':''}</div>${actions}</div>${localStudy&&problem.mistake_note?`<div class="study-preview-note"><strong>错题笔记</strong><p>${esc(problem.mistake_note)}</p></div>`:''}${content}</div><div class="modal-actions"><button type="button" class="btn" data-close-modal>关闭</button>${originAction}</div>`;
-      if(copies.length>1){
-        const meta=$('.preview-meta',modal);
-        const label=document.createElement('label');
-        label.textContent='代码方案 ';
-        const select=document.createElement('select');
-        copies.forEach((item,i)=>select.add(new Option(item.name+' · '+(languages[item.language]||item.language),String(i))));
-        select.value=String(index);
-        select.onchange=()=>{renderCopy(Number(select.value));$('.preview-meta select',modal).focus();};
-        label.append(select);meta.prepend(label);
-      }
+      modal.innerHTML=`${dialogHeader(problemName(problem))}<div class="modal-body problem-code-preview" data-problem-preview-dialog>
+        <div class="preview-toolbar"><div class="preview-meta">${badge(problem.platform)}${localStudy?studyBadge(problem):''}<span data-preview-language></span><span>最近修改 ${time(problem.updated_at)}</span>${problem.code_locked?'<span class="code-lock-status">代码已锁定</span>':''}</div>
+        <div class="preview-actions"><button type="button" class="btn small" data-select-preview-code>${icon('document')}全选</button><button type="button" class="btn small" data-copy-preview-code>${icon('copy')}复制代码</button></div></div>
+        ${localStudy&&problem.mistake_note?`<div class="study-preview-note"><strong>错题笔记</strong><p>${esc(problem.mistake_note)}</p></div>`:''}
+        ${copies.length>1?'<div class="solution-tabs" role="group" aria-label="切换代码方案"></div>':''}<div data-preview-source></div></div>
+        <div class="modal-actions"><button type="button" class="btn" data-close-modal>关闭</button>${originAction}</div>`;
+      function renderCopy(index,focusActive=false){
+        const copy=copies[index], code=copy.code, hasCode=!!code.trim();
+        state.preview=hasCode?{code}:null;
+        $('.preview-actions',modal).hidden=!hasCode;
+        $('[data-preview-language]',modal).textContent=hasCode?(languages[copy.language]||copy.language):'';
+        $('[data-preview-source]',modal).innerHTML=hasCode?`<pre class="preview-code" tabindex="0" aria-label="代码预览"><code>${highlightSource(code,copy.language).replace(/\n$/,'')}</code></pre>`:'<div>暂无代码</div>';
+        const list=$('.solution-tabs',modal);
+        if(list)paintSolutionTabs(list,copies,index,next=>renderCopy(next,true),focusActive);
       }
       renderCopy(0);
       modal.showModal();
