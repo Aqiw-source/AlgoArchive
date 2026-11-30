@@ -12,8 +12,8 @@
   }).catch(error=>{projectRequest=null;throw error;}));
   const projectPrefix=(projectId,id)=>prefix+encodeURIComponent(projectId)+':'+encodeURIComponent(id)+':';
   const keyFor=s=>projectPrefix(s.projectId,s.id)+s.windowId;
-  const dataOf=obj=>({code:obj?.code||'',note:obj?.note??obj?.mistake_note??'',tests:(obj?.tests?.length?obj.tests:[{input:'',output:''}]).map(test=>({input:test.input||'',output:test.output||''}))});
-  const same=(a,b)=>a.code===b.code&&a.note===b.note&&JSON.stringify(a.tests)===JSON.stringify(b.tests);
+  const dataOf=obj=>({code:obj?.code||'',language:obj?.language,solutions:(obj?.solutions||[]).map(item=>({...item})),note:obj?.note??obj?.mistake_note??'',tests:(obj?.tests?.length?obj.tests:[{input:'',output:''}]).map(test=>({input:test.input||'',output:test.output||''}))});
+  const same=(a,b)=>a.code===b.code&&(!a.language||!b.language||a.language===b.language)&&JSON.stringify(a.solutions||[])===JSON.stringify(b.solutions||[])&&a.note===b.note&&JSON.stringify(a.tests)===JSON.stringify(b.tests);
   const active=s=>current===s&&s.form.isConnected&&!s.deleted;
   const node=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text||''});
   function keys(start){const result=[];for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key?.startsWith(start))result.push(key);}return result;}
@@ -64,7 +64,7 @@
   }
   function column(title,data,attr){
     const section=node('section');section.append(node('h4',title));
-    for(const pair of [['源码',data.code],['错因笔记',data.note],['测试用例',JSON.stringify(data.tests,null,2)]]){
+    for(const pair of [['源码',data.code],...(data.solutions||[]).map(item=>[item.name,item.code]),['错因笔记',data.note],['测试用例',JSON.stringify(data.tests,null,2)]]){
       section.append(node('strong',pair[0]));const pre=node('pre',pair[1]||'（空）');if(pair[0]==='源码')pre.setAttribute(attr,'');section.append(pre);
     }
     return section;

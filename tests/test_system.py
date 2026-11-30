@@ -158,6 +158,23 @@ class SystemTests(unittest.TestCase):
             saved = self.request("PUT", path, dict(version=unlocked["version"], code="// edited"))[kind]
             self.assertEqual(saved["code"], "// edited")
 
+    def test_multiple_solutions_survive_legacy_edit_restart_and_lock(self):
+        p = self.problem()
+        path = "/api/problems/" + p["id"]
+        self.assertEqual(p["solutions"], [])
+        extra = [{"name": "二分", "language": "cpp", "code": "int main(){}"},
+                 {"name": "模拟", "language": "python", "code": "print(42)"}]
+        updated = self.request("PUT", path, {"version": p["version"], "solutions": extra})["problem"]
+        self.request("PUT", path, {"version": p["version"], "solutions": []}, expected=409)
+        self.request("PUT", path, {"version": updated["version"], "name": "改题名"})
+        self.stop_server()
+        self.start_server()
+        current = self.request("GET", path)["problem"]
+        self.assertEqual((current["code"], current["solutions"]), (p["code"], extra))
+        locked = self.request("PUT", path + "/code-lock", {"version": current["version"], "code_locked": True})["problem"]
+        self.request("PUT", path, {"version": locked["version"], "solutions": []}, expected=409)
+        self.assertEqual(self.request("GET", path)["problem"]["solutions"], extra)
+
     def problem(self, **overrides):
         payload = {"platform": "codeforces", "number": "A", "name": "中文题目 <script>",
                    "url": "https://codeforces.com/contest/2000/problem/A",
@@ -1479,7 +1496,8 @@ class SystemTests(unittest.TestCase):
 
     def test_backup_and_restore_round_trip(self):
         contest = self.contest()
-        problem = self.problem(contest_id=contest["id"])
+        extra = [{"name": "另一种解法", "language": "python", "code": "print(17)"}]
+        problem = self.problem(contest_id=contest["id"], solutions=extra)
         source = (self.data / problem["code_path"]).read_text(encoding="utf-8")
 
         backup = self.request(
@@ -1501,6 +1519,7 @@ class SystemTests(unittest.TestCase):
             "confirmed": True,
         })
         self.assertTrue(restored["ok"])
+        self.assertEqual(self.request("GET", "/api/problems/" + problem["id"])["problem"]["solutions"], extra)
         state = self.request("GET", "/api/state")
         self.assertEqual(len(state["problems"]), 1)
         self.assertEqual(state["problems"][0]["id"], problem["id"])

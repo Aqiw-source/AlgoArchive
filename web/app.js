@@ -349,6 +349,7 @@
     if(toggle)toggle.checked=locked;
     if(label)label.textContent=locked?'代码已锁定':'锁定代码';
     if(language)language.disabled=locked||state.busy;
+    for(const button of document.querySelectorAll('[data-edit-solution]'))button.disabled=locked;
   }
   async function changeEditorLock(locked){
     let editor=state.editor;if(!editor)return;
@@ -1250,6 +1251,55 @@
     if(importInput)importInput.addEventListener('change',()=>importCphFile(importInput.files?.[0]));
     refreshCompilerAvailability();
   }
+  function solutionCopies(problem){
+    return [{name:'主代码',language:problem.language||'cpp',code:problem.code||''},
+      ...(problem.solutions||[]).map(item=>({...item}))];
+  }
+  function captureSolution(){
+    const editor=state.editor;
+    const current=editor.copies[editor.activeCopy];
+    current.code=$('#code-input').value;
+    current.language=$('#editor-language').value;
+  }
+  function displaySolution(index){
+    const editor=state.editor, copies=editor.copies;
+    editor.activeCopy=index;
+    const select=$('#solution-select');
+    select.replaceChildren(...copies.map((item,i)=>new Option(item.name,String(i))));
+    select.value=String(index);
+    for(const button of document.querySelectorAll('[data-edit-solution]:not([data-edit-solution="add"])'))button.hidden=index===0;
+    $('#code-input').value=copies[index].code;
+    $('#editor-language').value=copies[index].language;
+    $('#code-file-type').textContent='UTF-8 · '+(extensions[copies[index].language]||'.txt');
+    highlightCode();updateCursor();updateCphResultFreshness();
+  }
+  function bindSolutions(p){
+    const editor=state.editor;
+    editor.copies=solutionCopies(p);editor.activeCopy=0;
+    const toolbar=$('#problem-form .editor-toolbar');
+    toolbar.insertAdjacentHTML('beforebegin','<div class="solution-picker"><label>代码方案 <select id="solution-select"></select></label><button type="button" class="btn small" data-edit-solution="add">添加代码</button><button type="button" class="btn small" data-edit-solution="rename">重命名</button><button type="button" class="btn small danger" data-edit-solution="remove">移除这份代码</button></div>');
+    $('#solution-select').onchange=e=>{captureSolution();displaySolution(Number(e.target.value));};
+    toolbar.previousElementSibling.onclick=e=>{
+      const action=e.target.closest('[data-edit-solution]')?.dataset.editSolution;
+      if(!action||editor.entity.code_locked||state.busy)return;
+      captureSolution();
+      let index=editor.activeCopy;
+      if(action==='remove'){
+        if(!index||!confirm('移除「'+editor.copies[index].name+'」？保存题目后生效。'))return;
+        editor.copies.splice(index,1);index=Math.min(index,editor.copies.length-1);
+      }else{
+        if(action==='add'&&editor.copies.length>=21){toast('每题最多添加 20 份其他代码',true);return;}
+        const name=prompt('代码方案名称',action==='add'?'解法 '+(editor.copies.length+1):editor.copies[index].name)?.trim();
+        if(!name)return;
+        if(name.length>80){toast('方案名称最多 80 个字符',true);return;}
+        if(action==='add'){editor.copies.push({name,language:editor.copies[index].language,code:''});index=editor.copies.length-1;}
+        else editor.copies[index].name=name;
+      }
+      displaySolution(index);
+      $('#code-input').dispatchEvent(new Event('input',{bubbles:true}));
+    };
+    displaySolution(0);
+  }
   function problemEditor(p) {
     state.context={};
     p.tests=normalizeCphTests(p.tests);
@@ -1262,6 +1312,7 @@
       `<div id="editor-error" class="error-banner" role="alert"></div><form id="problem-form" class="editor-panel" autocomplete="off" novalidate><div class="form-grid">${platformInputHTML('editor-platform',p.platform)}<label class="field wide"><span>题目名称</span><input name="name" autocomplete="off" required maxlength="300" placeholder="给这道题一个熟悉的名字" value="${esc(p.name)}"></label><label class="field full"><span>题目链接</span><input name="url" type="text" autocomplete="off" required maxlength="2048" placeholder="粘贴任意题目页面链接，或先填写备注" value="${esc(p.url)}"></label><label class="field"><span>所属比赛 <small>可选</small></span><select name="contest_id" id="editor-contest">${contestSelect(p.platform,p.contest_id)}</select></label>${studyFields(p)}</div><div class="editor-toolbar"><div class="editor-title"><span aria-hidden="true">{ }</span><strong>源代码</strong><select name="language" id="editor-language" aria-label="代码语言">${Object.entries(languages).map(([k,v])=>option(k,v,p.language)).join('')}</select></div><div class="actions">${editorShortcutHints()}<button type="button" class="btn small" data-copy-code>复制代码</button></div></div><div class="code-editor"><div class="gutter" aria-hidden="true"><div id="line-numbers"></div></div><div class="code-stage"><div class="code-selection-band" id="code-selection-band" aria-hidden="true"></div><pre aria-hidden="true" id="highlight-pre"><code id="highlight-code"></code></pre><textarea name="code" id="code-input" aria-label="代码编辑器" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea></div></div><div class="editor-status"><span id="save-state" class="save-state saved">${p.id?editorSavedLabel:'尚未保存'}</span><span id="cursor-status">第 1 行，第 1 列</span><span id="code-file-type">UTF-8 · ${esc(extensions[p.language]||'.txt')}</span></div></form><div class="below-editor"><span>${!localStudy?demoSaveNotice:p.id?`文件：${esc(p.code_path || '')} · 最近修改 ${time(p.updated_at)}`:'代码保存在设置中的数据目录下的 codes 文件夹中。'}</span><div class="actions">${p.id&&p.contest_id?'<button class="btn small" data-unlink-contest>取消比赛关联</button>':''}${!localStudy&&p.id&&p.algorithm_id?'<button class="btn small" data-unlink-algorithm>取消算法关联</button>':''}${p.id?'<button class="btn small danger" data-delete-problem>删除题目</button>':''}</div></div>`+cphTestPanel(p);
     bindPlatformPicker(main);
     $('#code-input').value=p.code||'';
+    bindSolutions(p);
     if(localStudy)$('#editor-mistake-note').value=p.mistake_note||'';
     state.editor.initial=JSON.stringify(readProblemForm());
     highlightCode(); updateCursor();
@@ -1272,10 +1323,12 @@
   function attachProblemRecovery(p) {
     if(!localStudy || !p.id || p.standalone)return;
     window.problemDraftRecovery?.open(p,{
-      capture:()=>{commitCphFields();return {code:$('#code-input').value,note:$('#editor-mistake-note').value,tests:state.editor.tests};},
+      capture:()=>{commitCphFields();captureSolution();const [primary,...solutions]=state.editor.copies;return {...primary,solutions,note:$('#editor-mistake-note').value,tests:state.editor.tests};},
       restore:(draft,latest)=>{
         if(latest)problemEditor(latest);
-        $('#code-input').value=draft.code; $('#editor-mistake-note').value=draft.note;
+        const editor=state.editor;
+        editor.copies=solutionCopies({...editor.entity,...draft});displaySolution(0);
+        $('#editor-mistake-note').value=draft.note;
         state.editor.tests=normalizeCphTests(draft.tests); state.cph.active=0;
         renderCphCaseTabs(); highlightCode(); updateCursor(); updateSaveState(); updateCphResultFreshness();
       }
@@ -1286,7 +1339,9 @@
     const data=new FormData(form);
     const tags=state.editor.tagIds;
     const study=localStudy?{algorithm_id:tags[0]||null,algorithm_ids:[...tags],study_status:data.get('study_status'),mistake_note:data.get('mistake_note')}:{algorithm_id:data.get('algorithm_id')||null};
-    return {platform:data.get('platform'),number:state.editor.entity.number||'',name:data.get('name'),url:data.get('url'),language:$('#editor-language').value,contest_id:data.get('contest_id')||null,...study,code:data.get('code'),code_locked:state.editor.entity.code_locked===true};
+    captureSolution();
+    const [primary,...solutions]=state.editor.copies;
+    return {platform:data.get('platform'),number:state.editor.entity.number||'',name:data.get('name'),url:data.get('url'),language:primary.language,contest_id:data.get('contest_id')||null,...study,code:primary.code,solutions:solutions.map(item=>({...item})),code_locked:state.editor.entity.code_locked===true};
   }
   function snippetEditor(p) {
     state.context={};
@@ -1655,12 +1710,26 @@
       const originAction=origin==='#'
         ? '<button type="button" class="btn" data-problem-origin-unavailable>原题链接不可用</button>'
         : `<a class="btn" href="${origin}" target="_blank" rel="noopener noreferrer">打开原题 ↗</a>`;
-      const code=problem.code||'';
+      const copies=solutionCopies(problem);
+      function renderCopy(index){
+      const copy=copies[index],code=copy.code;
       const hasCode=!!code.trim();
       state.preview=hasCode?{code}:null;
       const actions=hasCode?`<div class="preview-actions"><button type="button" class="btn small" data-select-preview-code>${icon('document')}全选</button><button type="button" class="btn small" data-copy-preview-code>${icon('copy')}复制代码</button></div>`:'';
-      const content=hasCode?`<pre class="preview-code" tabindex="0" aria-label="代码预览"><code>${highlightSource(code,problem.language).replace(/\n$/,'')}</code></pre>`:'<div>暂无代码</div>';
-      modal.innerHTML=`${dialogHeader(problemName(problem))}<div class="modal-body problem-code-preview" data-problem-preview-dialog><div class="preview-toolbar"><div class="preview-meta">${badge(problem.platform)}${localStudy?studyBadge(problem):''}${hasCode?`<span>${esc(languages[problem.language]||problem.language)}</span>`:''}<span>最近修改 ${time(problem.updated_at)}</span>${problem.code_locked?'<span class="code-lock-status">代码已锁定</span>':''}</div>${actions}</div>${localStudy&&problem.mistake_note?`<div class="study-preview-note"><strong>错题笔记</strong><p>${esc(problem.mistake_note)}</p></div>`:''}${content}</div><div class="modal-actions"><button type="button" class="btn" data-close-modal>关闭</button>${originAction}</div>`;
+      const content=hasCode?`<pre class="preview-code" tabindex="0" aria-label="代码预览"><code>${highlightSource(code,copy.language).replace(/\n$/,'')}</code></pre>`:'<div>暂无代码</div>';
+      modal.innerHTML=`${dialogHeader(problemName(problem))}<div class="modal-body problem-code-preview" data-problem-preview-dialog><div class="preview-toolbar"><div class="preview-meta">${badge(problem.platform)}${localStudy?studyBadge(problem):''}${hasCode&&copies.length===1?`<span>${esc(languages[copy.language]||copy.language)}</span>`:''}<span>最近修改 ${time(problem.updated_at)}</span>${problem.code_locked?'<span class="code-lock-status">代码已锁定</span>':''}</div>${actions}</div>${localStudy&&problem.mistake_note?`<div class="study-preview-note"><strong>错题笔记</strong><p>${esc(problem.mistake_note)}</p></div>`:''}${content}</div><div class="modal-actions"><button type="button" class="btn" data-close-modal>关闭</button>${originAction}</div>`;
+      if(copies.length>1){
+        const meta=$('.preview-meta',modal);
+        const label=document.createElement('label');
+        label.textContent='代码方案 ';
+        const select=document.createElement('select');
+        copies.forEach((item,i)=>select.add(new Option(item.name+' · '+(languages[item.language]||item.language),String(i))));
+        select.value=String(index);
+        select.onchange=()=>{renderCopy(Number(select.value));$('.preview-meta select',modal).focus();};
+        label.append(select);meta.prepend(label);
+      }
+      }
+      renderCopy(0);
       modal.showModal();
       $('.preview-code',modal)?.focus({preventScroll:true});
     }catch(error){

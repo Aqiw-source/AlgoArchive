@@ -42,6 +42,38 @@ async function main() {
     page.on("dialog", d => d.accept());
     page.on("request", r => { if (r.method() === "PUT") requests.push({url:r.url(),body:r.postDataJSON()}); });
     const results = [];
+    const multi = await browser.newPage({viewport:{width:390,height:844}});
+    multi.on("dialog", dialog => dialog.accept(dialog.type()==="prompt" ? "第二解法" : undefined));
+    multi.on("pageerror", e=>errors.push(e.message));
+    await multi.goto(`${base}/#problem/${problem.id}`);
+    await multi.locator('[data-edit-solution="add"]').click();
+    const alternate = '#include <iostream>\nint main(){std::cout << 73;}\n';
+    await multi.locator('#code-input').fill(alternate);
+    await multi.locator('#solution-select').selectOption('0');
+    assert.equal(await multi.locator('#code-input').inputValue(),problem.code);
+    await multi.locator('#solution-select').selectOption('1');
+    await multi.locator('#save-problem').click();
+    await multi.waitForFunction(()=>document.querySelector('#save-state')?.classList.contains('saved'));
+    await multi.reload();
+    await multi.locator('#solution-select').selectOption('1');
+    assert.equal(await multi.locator('#code-input').inputValue(),alternate);
+    const savedMulti=(await api(`/api/problems/${problem.id}`)).problem;
+    assert.equal(savedMulti.code,problem.code);
+    assert.equal(savedMulti.solutions[0].code,alternate);
+    if (process.env.ALGOARCHIVE_TEST_REAL_CPP === "1") {
+      await multi.locator('#cph-expected-output').fill('73');
+      await multi.locator('[data-run-cph-current]').click();
+      await multi.locator('#cph-results .cph-result.passed').waitFor({timeout:45000});
+      results.push('real C++ runner compiled the selected secondary solution and returned 73');
+      await multi.locator('#cph-expected-output').fill('');
+    }
+    await multi.goto(`${base}/#problems`);
+    await multi.locator('[data-problem-preview]').first().press('Enter');
+    await multi.locator('.preview-meta select').selectOption('1');
+    assert.match(await multi.locator('.preview-code').innerText(),/std::cout << 73/);
+    await multi.screenshot({path:path.join(temp,'multi-solution-preview-mobile.png')});
+    await multi.close();
+    results.push('secondary solution: switch with unsaved input, save, reload, mobile preview, primary code preserved');
     for (const [kind, entity, resource] of [["problem", problem, "problems"], ["snippet", snippet, "algorithm-snippets"]]) {
       await page.goto(`${base}/#${kind}/${entity.id}`);
       await page.locator("#code-input").waitFor();

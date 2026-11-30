@@ -10,8 +10,8 @@ PROJECT = Path(__file__).resolve().parents[1]
 
 
 class ReleasePipelineTests(unittest.TestCase):
-    def test_application_version_is_250(self):
-        self.assertEqual(app.APP_VERSION, "2.5.0")
+    def test_application_version_has_release_notes(self):
+        self.assertTrue((PROJECT / ".github/release-notes" / f"{app.APP_VERSION}.md").is_file())
 
     def test_release_workflow_builds_launcher_for_the_validated_tag(self):
         workflow = (PROJECT / ".github/workflows/release.yml").read_text(

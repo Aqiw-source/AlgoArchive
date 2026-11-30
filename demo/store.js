@@ -93,6 +93,18 @@
         if (p.code_locked !== undefined && typeof p.code_locked !== "boolean") fail("锁定状态必须是布尔值。");
       }
       if (kind === "problem") {
+        if (p.solutions !== undefined) {
+          if (!Array.isArray(p.solutions) || p.solutions.length > 20) fail("每题最多添加 20 份其他代码");
+          let total = 0;
+          for (const item of p.solutions) {
+            if (!item || typeof item.name !== "string" || !item.name.trim() || item.name.length > 80 ||
+                !["cpp","python","java","other"].includes(item.language) || typeof item.code !== "string") fail("代码方案格式错误");
+            const size = bytes(item.code);
+            total += size;
+            if (size > 2 * 1024 * 1024 || total > 4 * 1024 * 1024) fail("代码超过容量限制");
+          }
+          if (old?.code_locked && JSON.stringify(old.solutions || []) !== JSON.stringify(p.solutions)) fail("请先解锁代码",409);
+        }
         delete p.contest_order; delete p.global_order; delete p.algorithm_order;
       }
       if (p.platform !== undefined) p.platform = platform(p.platform);
@@ -120,7 +132,7 @@
     function dispatch(method, route, payload) {
       if (method === "GET" && route === "/api/state") return state();
       if (method === "GET" && route === "/api/settings") return { settings: {
-        version: options.version || globalThis.__DEMO_VERSION__ || "2.5.0", address: options.address || "GitHub Pages · 在线演示", database_schema: "演示内存数据",
+        version: options.version || globalThis.__DEMO_VERSION__ || "2.6.0", address: options.address || "GitHub Pages · 在线演示", database_schema: "演示内存数据",
         data_dir: "当前页面内存（刷新重置）", config_path: "不适用（在线演示）", log_path: "不适用（在线演示）", backup_dir: "不适用（在线演示）",
         browser: { mode: "default", window_mode: "tab" },
         sidebar_art: data.sidebar_art,

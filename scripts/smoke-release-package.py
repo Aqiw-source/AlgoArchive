@@ -145,11 +145,16 @@ def main() -> int:
                 "url": problem["url"],
                 "language": problem["language"],
                 "code": "int main() { return 1; }\n",
+                "solutions": [{"name": "另一种解法", "language": "python", "code": "print(73)"}],
                 "contest_id": problem["contest_id"],
                 "version": problem["version"],
             })["problem"]
             if updated["name"] != "Release package smoke test updated":
                 raise RuntimeError("题目更新未保存")
+            if request("GET", problem_path)["problem"]["solutions"] != [
+                {"name": "另一种解法", "language": "python", "code": "print(73)"}
+            ]:
+                raise RuntimeError("已保存的附加代码未能重新读取")
             if code_file.read_text(encoding="utf-8") != "int main() { return 1; }\n":
                 raise RuntimeError("题目更新后的源码文件内容异常")
 

@@ -479,3 +479,6 @@ body:has(#modal[open]) .workspace-nav { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .settings-content [data-settings-anchor].settings-focus-highlight { animation: none; }
 }
+.solution-picker { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding:10px 14px; }
+.solution-picker label,.preview-meta label { min-width:0; max-width:100%; }
+.solution-picker select,.preview-meta select { max-width:min(48vw,24em); font:inherit; }

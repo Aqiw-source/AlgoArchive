@@ -45,7 +45,7 @@ from cph_runner import (
 )
 
 
-APP_VERSION = "2.5.0"
+APP_VERSION = "2.6.0"
 CARD_COLORS = ("blue", "cyan", "green", "amber", "rose", "violet")
 SIDEBAR_ART_IMAGES = ("debug", "thinking", "celebration")
 ROOT = Path(__file__).resolve().parent
@@ -1085,6 +1085,12 @@ class Repository:
                 normalized_url TEXT NOT NULL,
                 UNIQUE(algorithm_id, normalized_url)
             );
+            CREATE TABLE IF NOT EXISTS problem_solutions (
+                problem_id TEXT NOT NULL REFERENCES problems(id) ON DELETE CASCADE,
+                ordinal INTEGER NOT NULL,
+                name TEXT NOT NULL, language TEXT NOT NULL, code TEXT NOT NULL,
+                PRIMARY KEY(problem_id, ordinal)
+            );
             CREATE TABLE IF NOT EXISTS problem_tests (
                 problem_id TEXT NOT NULL REFERENCES problems(id) ON DELETE CASCADE,
                 ordinal INTEGER NOT NULL,
@@ -2096,6 +2102,9 @@ class Repository:
         row["algorithm_name"] = algorithm[0] if algorithm else None
         self._attach_problem_tags([row], identifier)
         if with_code:
+            row["solutions"] = [dict(item) for item in self.db.execute(
+                "SELECT name,language,code FROM problem_solutions WHERE problem_id=? ORDER BY ordinal",
+                (identifier,))]
             try:
                 row["code"] = self._path(row["code_path"]).read_bytes().decode("utf-8")
             except (OSError, UnicodeError) as exc:
@@ -2632,6 +2641,7 @@ class Repository:
                 self._write_study_fields(identifier, values)
                 self.db.execute("INSERT INTO pending_files(action,path,content) VALUES ('write',?,?)", (path, encoded))
                 self._write_problem_tests(identifier, tests, timestamp)
+                self._write_solutions(identifier, payload.get("solutions", []))
                 self._write_code_lock("problem", identifier, code_locked)
                 self._touch_contests([values["contest_id"]], timestamp)
                 for tag in values["algorithm_ids"]:
@@ -2639,6 +2649,29 @@ class Repository:
                 self._sync_platform_orders()
             self._flush_pending()
             return self._problem(identifier)
+
+    def _write_solutions(self, identifier, solutions):
+        if not isinstance(solutions, list) or len(solutions) > 20:
+            raise AppError("每题最多添加 20 份其他代码")
+        rows = []
+        total_bytes = 0
+        for index, item in enumerate(solutions):
+            if not isinstance(item, dict):
+                raise AppError("代码方案格式错误")
+            name = text_value(item.get("name"), "方案名称", 80, True)
+            code, language = item.get("code"), item.get("language")
+            if not isinstance(language, str) or language not in EXTENSIONS or not isinstance(code, str):
+                raise AppError("代码或语言格式错误")
+            try:
+                size = len(code.encode("utf-8"))
+            except UnicodeError:
+                raise AppError("代码包含无效字符") from None
+            total_bytes += size
+            if size > MAX_CODE_BYTES or total_bytes > 4 * 1024 * 1024:
+                raise AppError("单份代码上限 2 MiB，附加代码合计上限 4 MiB", 413, "too_large")
+            rows.append((identifier, index, name, language, code))
+        self.db.execute("DELETE FROM problem_solutions WHERE problem_id=?", (identifier,))
+        self.db.executemany("INSERT INTO problem_solutions VALUES(?,?,?,?,?)", rows)
 
     def update_problem(self, identifier, payload):
         with self.lock:
@@ -2657,6 +2690,10 @@ class Repository:
             path = f"codes/{identifier}{EXTENSIONS[values['language']]}"
             timestamp = now()
             with self.db:
+                if "solutions" in payload and payload["solutions"] != old["solutions"]:
+                    if old["code_locked"]:
+                        raise AppError("请先解锁代码", 409, "code_locked")
+                    self._write_solutions(identifier, payload["solutions"])
                 self.db.execute("""UPDATE problems SET platform=?,number=?,name=?,url=?,normalized_url=?,language=?,
                     contest_id=?,contest_order=?,code_path=?,updated_at=?,version=version+1 WHERE id=?""",
                     (values["platform"], values["number"], values["name"], values["url"], values["normalized_url"],

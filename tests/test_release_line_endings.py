@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import unittest
 import zipfile
+from app import APP_VERSION
 
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -38,8 +39,8 @@ class ReleaseLineEndingTests(unittest.TestCase):
         files = {name: b"fixture\n" for name in REQUIRED}
         files.update({p.relative_to(PROJECT).as_posix(): b"fixture\n" for p in (PROJECT / "web").rglob("*") if p.is_file()})
         files.update({
-            "app.py": b'APP_VERSION = "2.5.0"\n',
-            "build-info.json": b'{"version":"2.5.0"}\n',
+            "app.py": f'APP_VERSION = "{APP_VERSION}"\n'.encode(),
+            "build-info.json": f'{{"version":"{APP_VERSION}"}}\n'.encode(),
             "AlgoArchive.exe": (PROJECT / "AlgoArchive.exe").read_bytes(),
             "ACM-ICPC-Windows.ico": (PROJECT / "ACM-ICPC-Windows.ico").read_bytes(),
         })
