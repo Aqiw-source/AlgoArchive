@@ -1,4 +1,4 @@
-算法档案 · AlgoArchive 2.6.0
+算法档案 · AlgoArchive 2.6.1
 
 一道题保存多种解法：打开题目，点击“添加代码”，填写方案名称后输入源码。
 点击方案标签切换，也可以在标签上按左右方向键，按 Ctrl+S 保存全部修改。各份代码可独立选择语言，
@@ -14,7 +14,7 @@ GitHub：https://github.com/Aqiw-source/AlgoArchive
 
 一、安装与启动
 
-安装版：运行 AlgoArchive-2.6.0-Windows-x64-Setup.exe。安装程序可选择是否创建
+安装版：运行 AlgoArchive-2.6.1-Windows-x64-Setup.exe。安装程序可选择是否创建
 桌面快捷方式，默认不勾选。仅当选择“仅为我安装”且当前账户没有配置时，向导才显示数据目录
 页，并会把选择的目录写入配置。
 
@@ -22,7 +22,7 @@ GitHub：https://github.com/Aqiw-source/AlgoArchive
 默认目录；已有 %USERPROFILE%\AlgoArchive\config.json 时安装器不会覆盖配置。
 需要更换目录时，请启动程序并在“设置 → 数据管理”迁移。
 
-请下载 AlgoArchive-2.6.0-Windows-x64.zip，不要下载 GitHub 自动生成的
+请下载 AlgoArchive-2.6.1-Windows-x64.zip，不要下载 GitHub 自动生成的
 Source code (zip)。源码包不含 Python 运行环境，不能直接双击启动。
 
 便携版：完整解压 ZIP 后双击 AlgoArchive.exe。普通启动不会创建或恢复快捷方式；
@@ -121,7 +121,7 @@ AlgoArchive.exe，或在该目录打开 PowerShell 并运行 .\start.bat；保�
 发布流水线使用经过摘要核对的 MinGW-w64 静态链接 GCC/C++ 运行库，普通用户
 启动应用无需安装这些编译器 DLL。要编译自己的 C++ 程序时才需选用本机 g++。
 
-首次配置编译器：从项目 GitHub v2.4.0 Release 页面下载附件
+首次配置编译器：从项目 GitHub 最新 Release 页面下载附件
 MinGW-w64-GCC-8.1.0-Windows-x64-posix-seh-rt_v6-rev0.zip。PowerShell 中运行
 Get-FileHash "<下载文件完整路径>" -Algorithm SHA256，确认输出与下列值一致：
 81a7de2010a66fa1a17b328bc9b8d7534596fe294d078d2cf4b6b706b083af97
@@ -218,7 +218,7 @@ python -X utf8 -m unittest discover -s tests -v
 node --check web/app.js
 
 构建便携 ZIP 和安装程序：
-.\scripts\build-release.ps1 -Version 2.6.0
+.\scripts\build-release.ps1 -Version 2.6.1
 
 构建产物位于 dist，并生成 SHA-256 校验文件。发布包检查不会包含真实数据库、
 用户代码、头像、runtime.lock、旧快捷方式、tests、缓存或备份。

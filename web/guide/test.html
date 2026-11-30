@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>配置编译器与运行用例 · AlgoArchive 使用手册</title><link rel="icon" href="../favicon-32.png"><link rel="stylesheet" href="../manual.css?v=handbook-2.6.0"></head>
+<title>配置编译器与运行用例 · AlgoArchive 使用手册</title><link rel="icon" href="../favicon-32.png"><link rel="stylesheet" href="../manual.css?v=handbook-2.6.1"></head>
 <body><a class="skip" href="#main">跳到正文</a><header class="topbar"><div class="shell bar-inner">
   <a class="brand" href="../manual.html"><span class="brand-mark"><svg class="icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="m5.5 6.5 5 5-5 5M12 17h6"/></svg></span>AlgoArchive</a>
   <nav class="topnav" aria-label="手册导航"><a href="../manual.html" aria-current="page">使用手册</a><a href="../shortcuts.html">快捷方式</a></nav>
@@ -18,7 +18,7 @@
 <a href="#topic-6">把一次错误保留下来做回归用例</a>
 </nav></div><article class="article"><h2 id="topic-1">找到真正用于编译的 g++.exe</h2>
 <p>已经用 VS Code 写 C++？可让 AlgoArchive 复用同一套 MinGW。打开 PowerShell，运行 <code>where.exe g++</code> 查找 PATH 中的编译器；有多个结果时，用 VS Code 当前构建任务实际调用的那个路径。没有结果只表示 PATH 中没找到，并不代表电脑没有编译器；也可以从 VS Code 的构建任务中查看完整路径。</p>
-<p>尚未安装编译器时，下载项目 <a href="https://github.com/Aqiw-source/AlgoArchive/releases/tag/v2.4.0" target="_blank" rel="noopener noreferrer">v2.4.0 Release 页面</a>上的独立 MinGW-w64 工具链压缩包（确认文件名为 <code>MinGW-w64-GCC-8.1.0-Windows-x64-posix-seh-rt_v6-rev0.zip</code>）。这是工具链附件，不是 AlgoArchive 源码包，也不是应用 ZIP 中附带的运行环境。</p>
+<p>尚未安装编译器时，下载项目 <a href="https://github.com/Aqiw-source/AlgoArchive/releases/latest" target="_blank" rel="noopener noreferrer">最新 Release 页面</a>上的独立 MinGW-w64 工具链压缩包（确认文件名为 <code>MinGW-w64-GCC-8.1.0-Windows-x64-posix-seh-rt_v6-rev0.zip</code>）。这是工具链附件，不是 AlgoArchive 源码包，也不是应用 ZIP 中附带的运行环境。</p>
 <ol><li>下载 ZIP 后先核对 SHA-256。PowerShell 示例（如果文件名或下载目录不同，请相应修改路径）：<pre><code>Set-Location "$env:USERPROFILE\Downloads"
 (Get-FileHash -Algorithm SHA256 `
   .\MinGW-w64-GCC-8.1.0-Windows-x64-posix-seh-rt_v6-rev0.zip).Hash</code></pre>本附件已核验的摘要是 <code>81a7de2010a66fa1a17b328bc9b8d7534596fe294d078d2cf4b6b706b083af97</code>。忽略大小写比较应相同；摘要不一致时不要继续配置，请重新从 Release 下载。</li>
@@ -57,4 +57,4 @@ g++ --version</code></pre><p>已有绝对路径时，也可以单独验证它是
 
 <h2 id="topic-6">把一次错误保留下来做回归用例</h2>
 <p>保留加法程序的前两组数据，再做一次能识别错误的实验。临时把 <code>a + b</code> 改为 <code>a - b</code>，用输入 <code>2 3</code> 运行。实际输出应成为 <code>-1</code>，与期望的 <code>5</code> 不同。恢复加法并重新运行，结果应再次一致。</p><p>正式做题时，把触发问题的最小输入加到题目测试区，再保存用例。这样以后重构代码时，可以一键把原样例与反例一起运行。</p>
-<nav class="pager" aria-label="章节导航"><a rel="prev" href="import.html">‹ 上一章：批量导入与重复提醒</a><a rel="next" href="backup.html">下一章：备份、恢复与启动问题 ›</a></nav></article></div></main><footer class="shell footer"><span><b>AlgoArchive</b> / 使用手册</span><a href="https://aqiw-source.github.io/AlgoArchive/" target="_blank" rel="noopener noreferrer">在线演示</a><a href="https://github.com/Aqiw-source/AlgoArchive/releases/latest" target="_blank" rel="noopener noreferrer">下载本地版</a></footer><script src="../manual.js?v=handbook-2.6.0" defer></script></body></html>
+<nav class="pager" aria-label="章节导航"><a rel="prev" href="import.html">‹ 上一章：批量导入与重复提醒</a><a rel="next" href="backup.html">下一章：备份、恢复与启动问题 ›</a></nav></article></div></main><footer class="shell footer"><span><b>AlgoArchive</b> / 使用手册</span><a href="https://aqiw-source.github.io/AlgoArchive/" target="_blank" rel="noopener noreferrer">在线演示</a><a href="https://github.com/Aqiw-source/AlgoArchive/releases/latest" target="_blank" rel="noopener noreferrer">下载本地版</a></footer><script src="../manual.js?v=handbook-2.6.1" defer></script></body></html>
