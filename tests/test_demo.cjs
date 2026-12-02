@@ -11,6 +11,31 @@ const root = path.resolve(__dirname, "..");
 const appVersion = fs.readFileSync(path.join(root, "app.py"), "utf8").match(/APP_VERSION = "([\d.]+)"/)?.[1];
 assert.ok(appVersion, "application version is available for current-release assertions");
 
+test("problem favorites stay independent, preserve complete URLs, and reset with the demo", () => {
+  const store = createStore(createFixture());
+  const before = store.request("GET", "/api/state");
+  const url = "https://www.acwing.com/problem/content/1/?tag=a%2Bb#submit";
+  const a = store.request("POST", "/api/problem-links", { name: "加法", platform: "acwing", url }).body.link;
+  const b = store.request("POST", "/api/problem-links", { name: "另一条收藏", platform: "自定义平台", url }).body.link;
+  assert.equal(a.platform, "AcWing");
+  assert.equal(a.url, url);
+  assert.notEqual(a.id, b.id);
+  const order = store.request("GET", "/api/problem-links").body.order_version;
+  assert.equal(store.request("PUT", "/api/problem-links/order", { version: order, ordered_ids: [b.id, a.id] }).status, 200);
+  assert.equal(store.request("PUT", "/api/problem-links/order", { version: order, ordered_ids: [a.id, b.id] }).status, 409);
+  const updated = store.request("PUT", `/api/problem-links/${a.id}`, { ...a, name: "改名", platform: "洛谷" }).body.link;
+  assert.equal(updated.platform, "洛谷");
+  assert.equal(store.request("PUT", `/api/problem-links/${a.id}`, a).status, 409);
+  assert.equal(store.request("DELETE", `/api/problem-links/${a.id}`, { version: updated.version }).status, 400);
+  assert.equal(store.request("DELETE", `/api/problem-links/${a.id}`, { version: updated.version, confirmed: true }).status, 200);
+  assert.deepEqual(store.request("GET", "/api/state"), before);
+  assert.equal(store.request("GET", "/api/problem-links").body.links.length, 1);
+  assert.deepEqual(createStore(createFixture()).request("GET", "/api/problem-links").body.links, []);
+  for (const invalid of ["javascript:alert(1)", "ftp://example.com", "https://", "https://example.com:0", "https://exa mple.com", "https://example.com\\@evil.com"]) {
+    assert.equal(store.request("POST", "/api/problem-links", { name: "无效", platform: "AcWing", url: invalid }).status, 400);
+  }
+});
+
 test("sidebar art preferences stay in the session and reject arbitrary images", () => {
   const s = createStore(createFixture());
   const initial = { image: "celebration", hidden: false };
@@ -192,7 +217,7 @@ test("static build supports project subpaths without shipping local data", () =>
     assert.match(guide, /在线演示/);
     assert.match(guide, /改动仅保存在当前页面；刷新后重置/);
     assert.ok(guide.includes(`v${appVersion}`));
-    assert.match(guide, /原位保存题解与恢复草稿/);
+    assert.match(guide, /收藏题目与保存题解/);
     assert.match(guide, /版本冲突/);
     assert.ok(!guide.includes("本地版可离线查阅手册，题库保存在本机。"));
     const chapters = [...guide.matchAll(/href="(guide\/[a-z]+\.html)"/g)].map(m => m[1]);

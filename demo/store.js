@@ -23,6 +23,8 @@
       }
     }
     let serial = 0;
+    const problemLinks = [];
+    let problemLinkOrderVersion = 1;
     const snippets = data.algorithms.flatMap(a => a.snippets || []);
     const problemPlatformKeys = new WeakMap();
     const find = (items, id) => items.find(x => x.id === id) || fail("记录不存在或已被删除。", 404);
@@ -131,8 +133,53 @@
     };
     function dispatch(method, route, payload) {
       if (method === "GET" && route === "/api/state") return state();
+      if (method === "GET" && route === "/api/problem-links") {
+        return { links: problemLinks, order_version: problemLinkOrderVersion };
+      }
+      if (method === "PUT" && route === "/api/problem-links/order") {
+        const ids = payload.ordered_ids;
+        if (!Number.isInteger(payload.version) || payload.version !== problemLinkOrderVersion) fail("排序已改变，请刷新。", 409);
+        if (!Array.isArray(ids) || ids.some(id => typeof id !== "string") || new Set(ids).size !== ids.length) fail("收藏顺序格式不正确。");
+        if (ids.length !== problemLinks.length || ids.some(id => !problemLinks.some(item => item.id === id))) fail("收藏列表已发生变化，请刷新。", 409);
+        const ordered = ids.map(id => find(problemLinks, id));
+        ordered.forEach((item, index) => { item.sort_order = index; });
+        problemLinks.splice(0, problemLinks.length, ...ordered);
+        return { ok: true, version: ++problemLinkOrderVersion };
+      }
+      const bookmark = route.match(/^\/api\/problem-links(?:\/([^/]+))?$/);
+      if (bookmark && ["POST", "PUT", "DELETE"].includes(method)) {
+        if (method === "POST" && bookmark[1]) fail("收藏操作路径不正确。", 404);
+        if (method !== "POST" && !bookmark[1]) fail("收藏操作路径不正确。", 404);
+        const item = bookmark[1] ? find(problemLinks, bookmark[1]) : null;
+        if (item) version(item, payload);
+        if (method === "DELETE") {
+          if (payload.confirmed !== true) fail("请确认删除这条题目收藏。");
+          problemLinks.splice(problemLinks.indexOf(item), 1);
+          problemLinkOrderVersion++;
+          return { ok: true };
+        }
+        const text = (value, label, limit, required = true) => {
+          if (typeof value !== "string" || value.length > limit || /[\u0000-\u001f]/.test(value) || (required && !value.trim())) fail(`${label}格式不正确。`);
+          return value.trim();
+        };
+        const name = text(payload.name, "题目名称", 300);
+        const url = text(payload.url, "原题链接", 2048);
+        try {
+          const parsed = new URL(url);
+          if (!["http:", "https:"].includes(parsed.protocol) || !parsed.hostname || parsed.port === "0" || /\s|\\/.test(url)) throw new Error();
+        } catch (_) { fail("请填写有效的 HTTP 或 HTTPS 原题链接。"); }
+        const label = payload.platform === undefined ? item?.platform || "" : platform(text(payload.platform, "所属平台", 100, false));
+        if (item) {
+          Object.assign(item, { name, url, platform: label, version: item.version + 1 });
+          return { link: item };
+        }
+        const link = { id: base().id, name, url, platform: label, sort_order: Math.max(-1, ...problemLinks.map(value => value.sort_order)) + 1, version: 1 };
+        problemLinks.push(link);
+        problemLinkOrderVersion++;
+        return { link };
+      }
       if (method === "GET" && route === "/api/settings") return { settings: {
-        version: options.version || globalThis.__DEMO_VERSION__ || "2.6.1", address: options.address || "GitHub Pages · 在线演示", database_schema: "演示内存数据",
+        version: options.version || globalThis.__DEMO_VERSION__ || "2.7.0", address: options.address || "GitHub Pages · 在线演示", database_schema: "演示内存数据",
         data_dir: "当前页面内存（刷新重置）", config_path: "不适用（在线演示）", log_path: "不适用（在线演示）", backup_dir: "不适用（在线演示）",
         browser: { mode: "default", window_mode: "tab" },
         sidebar_art: data.sidebar_art,

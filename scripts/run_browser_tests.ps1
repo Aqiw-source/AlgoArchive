@@ -4,6 +4,7 @@ if (Test-Path (Join-Path $playwrightModules "playwright")) {
     $env:NODE_PATH = if ($env:NODE_PATH) { "$playwrightModules;$env:NODE_PATH" } else { $playwrightModules }
 }
 $tests = @(
+    "test_problem_links",
     "test_editor_lock",
     "test_editor_preserve",
     "test_editor_performance",
