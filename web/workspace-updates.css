@@ -369,6 +369,15 @@ dialog:has(.sidebar-art-preview) { width: min(760px, calc(100vw - 28px)); }
 .platform-field-heading label { flex-shrink: 0; color: #58647a; font-size: 12px; font-weight: 600; }
 .platform-field-heading .platform-help { visibility: hidden; min-width: 0; font-size: 10.5px; line-height: 1.6; color: #b42335; }
 .platform-field:focus-within .platform-help { visibility: visible; }
+@media (min-width: 721px) {
+  .contest-form-grid > .field:not(.full) {
+    display: grid;
+    grid-row: span 2;
+    grid-template-rows: subgrid;
+    align-items: start;
+    row-gap: 8px;
+  }
+}
 /* Suggestions occupy their own row; the dialog actions remain reachable. */
 #modal:has(.contest-form) { width: min(720px, calc(100vw - 28px)); overflow: hidden; }
 .contest-form { display: flex; flex-direction: column; max-height: calc(90dvh - 2px); }

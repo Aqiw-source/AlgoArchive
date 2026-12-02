@@ -42,7 +42,20 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
     assert.equal(await page.locator('.platform-help').textContent(),'可选择当前内置的平台，也可自行输入其他平台。');
     assert.ok(hint.rect.bottom<=(await input.boundingBox()).y+1,'short platform hint stays beside the label and above the input');assert.equal(hint.visibility,'visible');assert.equal(hint.color,'rgb(180, 35, 53)');
     if(height>=600)assert.ok(Math.abs(geometry.rect.height-146)<=1,'normal viewport shows four platform rows');
-    if(label.startsWith('contest')&&width>720){const title=await page.locator('#contest-form input[name="title"]').boundingBox();assert.ok(Math.abs(title.y-(await input.boundingBox()).y)<=1,'contest inputs remain aligned with the short side hint');}
+    if(label.startsWith('contest')&&width>720){
+     for(const maxWidth of ['', '140px']){
+      const alignment=await page.locator('#contest-form').evaluate((form,maxWidth)=>{
+       form.querySelector('.platform-help').style.maxWidth=maxWidth;
+       return {
+        title:form.querySelector('input[name="title"]').getBoundingClientRect().top,
+        platform:form.querySelector('input[name="platform"]').getBoundingClientRect().top,
+        heading:form.querySelector('.platform-field-heading').getBoundingClientRect().height
+       };
+      },maxWidth);
+      assert.ok(Math.abs(alignment.title-alignment.platform)<=1,`contest inputs remain aligned with the short side hint: ${JSON.stringify(alignment)}`);
+     }
+     await page.locator('.platform-help').evaluate(hint=>hint.style.removeProperty('max-width'));
+    }
     const list=page.locator('.platform-options:not([hidden])'),box=await list.boundingBox();
     await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.wheel(0,900);await delay(100);
     const wheel=await list.evaluate(e=>({top:e.scrollTop,full:e.scrollHeight,height:e.clientHeight,modal:document.querySelector('#modal').scrollTop}));
