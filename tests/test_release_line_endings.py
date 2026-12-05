@@ -26,7 +26,7 @@ REQUIRED = (
     "web/platform-icons/hdu.png", "web/platform-icons/matiji.png",
     "web/platform-icons/leetcode.png", "web/platform-icons/poj.png",
     "web/platform-icons/SOURCES.md", "runtime/python313._pth", "runtime/python.exe",
-    "README.md", "使用说明.txt", "CHANGELOG.md", "TEST_REPORT.md",
+    "README.md", "launcher/README.md", "使用说明.txt", "CHANGELOG.md", "TEST_REPORT.md",
     "docs/history/TEST_REPORT-through-2.4.0.md", "THIRD_PARTY.txt",
     "SHA256SUMS.txt", "build-info.json", "LICENSE", "DISCLAIMER.md",
     "ACM-ICPC-Windows.ico", "scripts/create-desktop-shortcut.ps1",

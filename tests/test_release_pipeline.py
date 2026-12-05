@@ -21,6 +21,20 @@ class ReleasePipelineTests(unittest.TestCase):
         self.assertIn("RELEASE_VERSION", workflow)
         self.assertIn("RELEASE_GXX", workflow)
         self.assertIn("APP_VERSION", workflow)
+        self.assertIn('$launcherOutput = Join-Path $env:RUNNER_TEMP', workflow)
+        self.assertIn("-OutputPath $launcherOutput", workflow)
+        self.assertIn("-LauncherPath $launcherOutput", workflow)
+
+    def test_portable_package_includes_its_launcher_build_guide(self):
+        portable = (PROJECT / "scripts/build-portable.ps1").read_text(
+            encoding="utf-8"
+        )
+        verifier = (PROJECT / "scripts/verify-release.ps1").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('"launcher\\README.md"', portable)
+        self.assertIn('"launcher/README.md"', verifier)
+        self.assertIn("if ($name -eq \"AlgoArchive.exe\")", portable)
 
     def test_installer_version_is_compile_time_overridable(self):
         installer = (PROJECT / "installer/AlgoArchive.iss").read_text(

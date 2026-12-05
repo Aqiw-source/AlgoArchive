@@ -45,7 +45,7 @@ from cph_runner import (
 )
 
 
-APP_VERSION = "2.7.0"
+APP_VERSION = "2.7.1"
 CARD_COLORS = ("blue", "cyan", "green", "amber", "rose", "violet")
 SIDEBAR_ART_IMAGES = ("debug", "thinking", "celebration")
 ROOT = Path(__file__).resolve().parent
@@ -1274,16 +1274,6 @@ class Repository:
     def _problem_link_fields(payload):
         name = text_value(payload.get("name"), "题目名称", 300, True)
         url = text_value(payload.get("url"), "原题链接", 2048, True)
-        try:
-            parsed = urlsplit(url)
-            valid = (parsed.scheme.lower() in {"http", "https"}
-                     and parsed.hostname and parsed.port != 0
-                     and not any(char.isspace() for char in url)
-                     and "\\" not in url)
-        except ValueError:
-            valid = False
-        if not valid:
-            raise AppError("请填写有效的 HTTP 或 HTTPS 原题链接", 400, "invalid_url")
         # Retain the user's complete URL, including query and fragment.
         platform = None
         if "platform" in payload:

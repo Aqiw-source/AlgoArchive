@@ -1,4 +1,4 @@
-算法档案 · AlgoArchive 2.7.0
+算法档案 · AlgoArchive 2.7.1
 
 一道题保存多种解法：打开题目，点击“添加代码”，填写方案名称后输入源码。
 点击方案标签切换，也可以在标签上按左右方向键，按 Ctrl+S 保存全部修改。各份代码可独立选择语言，
@@ -14,7 +14,7 @@ GitHub：https://github.com/Aqiw-source/AlgoArchive
 
 一、安装与启动
 
-安装版：运行 AlgoArchive-2.7.0-Windows-x64-Setup.exe。安装程序可选择是否创建
+安装版：运行 AlgoArchive-2.7.1-Windows-x64-Setup.exe。安装程序可选择是否创建
 桌面快捷方式，默认不勾选。仅当选择“仅为我安装”且当前账户没有配置时，向导才显示数据目录
 页，并会把选择的目录写入配置。
 
@@ -22,7 +22,7 @@ GitHub：https://github.com/Aqiw-source/AlgoArchive
 默认目录；已有 %USERPROFILE%\AlgoArchive\config.json 时安装器不会覆盖配置。
 需要更换目录时，请启动程序并在“设置 → 数据管理”迁移。
 
-请下载 AlgoArchive-2.7.0-Windows-x64.zip，不要下载 GitHub 自动生成的
+请下载 AlgoArchive-2.7.1-Windows-x64.zip，不要下载 GitHub 自动生成的
 Source code (zip)。源码包不含 Python 运行环境，不能直接双击启动。
 
 便携版：完整解压 ZIP 后双击 AlgoArchive.exe。普通启动不会创建或恢复快捷方式；
@@ -118,10 +118,12 @@ AlgoArchive.exe，或在该目录打开 PowerShell 并运行 .\start.bat；保�
 
 在侧栏“全部题目”下方打开“题目收藏”，点击“添加收藏”。填写题目名称、
 所属平台和原题链接，再点击“保存收藏”。平台支持选择内置项或自行填写。
-原题地址必须使用 HTTP 或 HTTPS，保存与复制会保留查询参数和锚点。
+原题链接栏也可填写“无”等备注；只有有效的 HTTP/HTTPS 地址才提供打开和复制操作。
+有效网址保留查询参数和锚点；备注会原样保存为文字，不会被当作链接打开。
 
-列表显示题目名称、平台和操作。点击题名或“打开原题”会在新标签页打开网址；
-“复制链接”复制完整地址。“编辑”可以修改名称、平台和网址；删除时确认题名。
+列表显示题目名称、平台和操作。只有有效网址的题名和“打开原题”才会在新标签页打开；
+“复制链接”复制完整地址。备注显示“暂无有效链接”，仍可编辑、搜索和排序。
+“编辑”可以修改名称、平台和网址；删除时确认题名。
 搜索支持题名、平台和原题网址。清空搜索后，可拖动排序手柄或聚焦手柄按
 Alt + 上/下方向键移动，也可点击“一键逆序”。
 
@@ -233,7 +235,7 @@ python -X utf8 -m unittest discover -s tests -v
 node --check web/app.js
 
 构建便携 ZIP 和安装程序：
-.\scripts\build-release.ps1 -Version 2.7.0
+.\scripts\build-release.ps1 -Version 2.7.1
 
 构建产物位于 dist，并生成 SHA-256 校验文件。发布包检查不会包含真实数据库、
 用户代码、头像、runtime.lock、旧快捷方式、tests、缓存或备份。

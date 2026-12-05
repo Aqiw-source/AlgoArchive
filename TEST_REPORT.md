@@ -1,5 +1,14 @@
 # 当前交付验证记录
 
+## v2.7.1（2026-12-05，Windows x64，本次发布候选）
+
+- `python -X utf8 scripts/run_backend_tests.py`：230 项全部通过，耗时 183.053 秒。覆盖收藏备注输入、数据持久化、备份恢复、导入、编译运行、启动器及发布包校验。
+- 设置 `ALGOARCHIVE_FULL_LAYOUT=1` 运行 `scripts/run_browser_tests.ps1`：18 组 Edge 回归全部通过；Node 演示测试 19 项、题目统计测试 5 项全部通过。浏览器版本 158.0.4370.61，包含 390px 手机、矮窗口与桌面尺寸。
+- `tests/test_demo_favorites.cjs` 在本地静态构建的 `/AlgoArchive/` 页面中实测 3 条示例收藏：AcWing、洛谷网址可打开和复制；“无”备注显示为纯文本且没有打开/复制入口。无页面脚本错误。
+- 收藏页面回归覆盖有效网址完整保留、自由文本备注、非法空值/超长值、平台显示、搜索、排序、复制、编辑、删除与备份恢复；正式题库和代码文件不受收藏增删影响。
+- `scripts/check-docs.ps1` 校验 10 个 HTML 页面、资源、章节锚点、版本及下载名称通过；`git diff --check`、前端脚本语法检查通过。
+- 首次完整运行发现验包测试夹具未附带 `launcher/README.md`，修复夹具后相关测试通过；重建 `AlgoArchive.exe` 后文件版本和产品版本均为 2.7.1。
+
 ## v2.7.0（2026-12-02，Windows x64）
 
 - `python -X utf8 scripts/run_backend_tests.py` 全量 229 项通过，耗时 207.057 秒，包含收藏增删改查、排序、并发冲突、旧数据库升级、备份恢复和数据目录迁移。

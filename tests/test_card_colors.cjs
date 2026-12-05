@@ -74,6 +74,10 @@ async function main(){
         await page.evaluate(()=>{location.hash="#algorithms";});await page.locator(".algorithm-card").first().waitFor();
         await page.evaluate(({collection})=>{location.hash="#"+collection;},{collection});
         await page.locator(`.${kind}-card`).first().waitFor();
+        await page.waitForFunction(ids=>{
+          const rendered=new Set([...document.querySelectorAll(".algorithm-card,.contest-card")].map(card=>card.dataset.orderId));
+          return ids.every(id=>rendered.has(id));
+        },records.map(item=>item.id));
         if(mode==="local"&&collection==="algorithms"){
           await page.locator(".header-actions [data-new-algorithm]").click();
           const form=page.locator("#algorithm-form");await form.locator('[name="name"]').fill("Color QA real form");
@@ -113,6 +117,10 @@ async function main(){
         assert.deepEqual(await styles(kind),before);
         if(mode==="local"){
           await page.reload();await page.locator(`.${kind}-card`).first().waitFor();
+          await page.waitForFunction(ids=>{
+            const rendered=new Set([...document.querySelectorAll(".algorithm-card,.contest-card")].map(card=>card.dataset.orderId));
+            return ids.every(id=>rendered.has(id));
+          },records.map(item=>item.id));
           assert.deepEqual(await styles(kind),before);
         }
         for(const width of [1440,390]){
@@ -125,6 +133,16 @@ async function main(){
         checks.push(`${mode}/${kind}: eight seeded cards render six tones, wraparound, filter, mouse drag, rename, desktop/mobile${mode==="local"&&collection==="algorithms"?"; one real create form":""}`);
       }
     }
+    await page.setViewportSize({width:390,height:844});
+    await page.goto(demo+"#home");
+    await page.locator(".stats-grid").waitFor();
+    assert.match(await page.locator(".page-header p").innerText(),/在线演示使用示例数据.*刷新后重置/);
+    await page.waitForFunction(()=>{
+      const shell=document.querySelector("#sidebar-art-shell"),image=shell?.querySelector("img");
+      return shell&&!shell.hidden&&image?.complete&&image.naturalWidth>0;
+    });
+    assert.ok(await page.locator("#sidebar-art-shell").evaluate(element=>element.getBoundingClientRect().height<=96));
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({outcome:"PASS",checks,output,temp},null,2));
   }finally{

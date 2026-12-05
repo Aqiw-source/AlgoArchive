@@ -23,7 +23,7 @@
       }
     }
     let serial = 0;
-    const problemLinks = [];
+    const problemLinks = data.problem_links || [];
     let problemLinkOrderVersion = 1;
     const snippets = data.algorithms.flatMap(a => a.snippets || []);
     const problemPlatformKeys = new WeakMap();
@@ -84,7 +84,7 @@
       }
     }
     syncPlatformOrders();
-    const state = () => ({ ...data, problems: data.problems.map(getProblem), contests: data.contests.map(getContest), algorithms: data.algorithms.map(getAlgorithm) });
+    const state = () => ({ ...data, problem_links: problemLinks.map(item => ({ ...item })), problems: data.problems.map(getProblem), contests: data.contests.map(getContest), algorithms: data.algorithms.map(getAlgorithm) });
     const validate = (kind, payload, old = null) => {
       const p = copy(payload);
       delete p.version; delete p.id; delete p.created_at; delete p.updated_at; delete p.card_color;
@@ -164,10 +164,6 @@
         };
         const name = text(payload.name, "题目名称", 300);
         const url = text(payload.url, "原题链接", 2048);
-        try {
-          const parsed = new URL(url);
-          if (!["http:", "https:"].includes(parsed.protocol) || !parsed.hostname || parsed.port === "0" || /\s|\\/.test(url)) throw new Error();
-        } catch (_) { fail("请填写有效的 HTTP 或 HTTPS 原题链接。"); }
         const label = payload.platform === undefined ? item?.platform || "" : platform(text(payload.platform, "所属平台", 100, false));
         if (item) {
           Object.assign(item, { name, url, platform: label, version: item.version + 1 });
@@ -179,7 +175,7 @@
         return { link };
       }
       if (method === "GET" && route === "/api/settings") return { settings: {
-        version: options.version || globalThis.__DEMO_VERSION__ || "2.7.0", address: options.address || "GitHub Pages · 在线演示", database_schema: "演示内存数据",
+        version: options.version || globalThis.__DEMO_VERSION__ || "2.7.1", address: options.address || "GitHub Pages · 在线演示", database_schema: "演示内存数据",
         data_dir: "当前页面内存（刷新重置）", config_path: "不适用（在线演示）", log_path: "不适用（在线演示）", backup_dir: "不适用（在线演示）",
         browser: { mode: "default", window_mode: "tab" },
         sidebar_art: data.sidebar_art,

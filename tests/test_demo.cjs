@@ -12,7 +12,9 @@ const appVersion = fs.readFileSync(path.join(root, "app.py"), "utf8").match(/APP
 assert.ok(appVersion, "application version is available for current-release assertions");
 
 test("problem favorites stay independent, preserve complete URLs, and reset with the demo", () => {
-  const store = createStore(createFixture());
+  const fixture = createFixture();
+  fixture.problem_links = [];
+  const store = createStore(fixture);
   const before = store.request("GET", "/api/state");
   const url = "https://www.acwing.com/problem/content/1/?tag=a%2Bb#submit";
   const a = store.request("POST", "/api/problem-links", { name: "加法", platform: "acwing", url }).body.link;
@@ -28,12 +30,26 @@ test("problem favorites stay independent, preserve complete URLs, and reset with
   assert.equal(store.request("PUT", `/api/problem-links/${a.id}`, a).status, 409);
   assert.equal(store.request("DELETE", `/api/problem-links/${a.id}`, { version: updated.version }).status, 400);
   assert.equal(store.request("DELETE", `/api/problem-links/${a.id}`, { version: updated.version, confirmed: true }).status, 200);
-  assert.deepEqual(store.request("GET", "/api/state"), before);
+  const after = store.request("GET", "/api/state");
+  assert.deepEqual({ ...after, body: { ...after.body, problem_links: [] } }, {
+    ...before, body: { ...before.body, problem_links: [] }
+  });
   assert.equal(store.request("GET", "/api/problem-links").body.links.length, 1);
-  assert.deepEqual(createStore(createFixture()).request("GET", "/api/problem-links").body.links, []);
-  for (const invalid of ["javascript:alert(1)", "ftp://example.com", "https://", "https://example.com:0", "https://exa mple.com", "https://example.com\\@evil.com"]) {
-    assert.equal(store.request("POST", "/api/problem-links", { name: "无效", platform: "AcWing", url: invalid }).status, 400);
-  }
+  assert.deepEqual(createStore(fixture).request("GET", "/api/problem-links").body.links, []);
+  const note = store.request("POST", "/api/problem-links", { name: "稍后补题", platform: "AcWing", url: "无" });
+  assert.equal(note.status, 200);
+  assert.equal(note.body.link.url, "无");
+  assert.equal(store.request("POST", "/api/problem-links", { name: "稍后补题", platform: "AcWing", url: "  " }).status, 400);
+});
+
+test("online demo starts with sample favorites, including a freeform note", () => {
+  const store = createStore(createFixture());
+  const links = store.request("GET", "/api/problem-links").body.links;
+  assert.equal(links.length, 3);
+  assert.equal(links[0].platform, "AcWing");
+  assert.equal(links[1].platform, "洛谷");
+  assert.equal(links[2].url, "无");
+  assert.equal(store.request("GET", "/api/state").body.problem_links.length, 3);
 });
 
 test("sidebar art preferences stay in the session and reject arbitrary images", () => {

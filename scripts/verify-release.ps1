@@ -59,6 +59,7 @@ try {
         "CHANGELOG.md",
         "TEST_REPORT.md",
         "docs/history/TEST_REPORT-through-2.4.0.md",
+        "launcher/README.md",
         "THIRD_PARTY.txt",
         "SHA256SUMS.txt",
         "build-info.json",

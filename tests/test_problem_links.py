@@ -106,16 +106,14 @@ class ProblemLinkTests(unittest.TestCase):
         self.assertEqual(links[1]["platform"], "")
         self.assertEqual(app.inspect_data_directory(self.path)["schema_version"], 13)
 
-    def test_invalid_urls_names_and_stale_edits_do_not_write(self):
-        for url in ("", "javascript:alert(1)", "file:///C:/test", "ftp://example.com",
-                    "https://", "https://example.com:bad", "https://exa mple.com/",
-                    "https://example.com\\@evil.com", "//example.com", "example.com"):
+    def test_link_notes_and_non_http_text_match_problem_url_behavior(self):
+        a = self.add()
+        for url in ("", "  ", "x" * 2049, "a\x00b"):
             with self.subTest(url=url), self.assertRaises(app.AppError):
                 self.add(url=url)
         for name in ("", "  ", None, "x" * 301):
             with self.subTest(name=name), self.assertRaises(app.AppError):
                 self.add(name=name)
-        a = self.add()
         updated = self.repo.update_problem_link(a["id"], dict(a, name="changed"))
         with self.assertRaises(app.AppError) as error:
             self.repo.update_problem_link(a["id"], dict(a, name="stale"))
@@ -123,6 +121,11 @@ class ProblemLinkTests(unittest.TestCase):
         with self.assertRaises(app.AppError):
             self.repo.delete_problem_link(a["id"], {"version": updated["version"]})
         self.assertEqual(self.ordered_ids(), [a["id"]])
+        for value in ("无", "链接待补", "example.com", "javascript:alert(1)", "file:///C:/test",
+                      "ftp://example.com", "https://"):
+            with self.subTest(value=value):
+                link = self.add(url=value)
+                self.assertEqual(link["url"], value)
 
     def test_invalid_order_stale_order_and_concurrent_saves(self):
         a, b = self.add(), self.add()

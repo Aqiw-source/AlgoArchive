@@ -5,6 +5,7 @@ if (Test-Path (Join-Path $playwrightModules "playwright")) {
 }
 $tests = @(
     "test_problem_links",
+    "test_demo_favorites",
     "test_editor_lock",
     "test_editor_preserve",
     "test_editor_performance",

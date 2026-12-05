@@ -1,6 +1,7 @@
 param(
     [string]$Version,
-    [string]$OutputRoot
+    [string]$OutputRoot,
+    [string]$LauncherPath
 )
 
 $ErrorActionPreference = "Stop"
@@ -16,6 +17,9 @@ if ([string]::IsNullOrWhiteSpace($Version)) {
     throw "发行版本 '$Version' 与 app.py 版本 '$sourceVersion' 不一致"
 }
 $portableArguments = @{ Version = $Version }
+if (-not [string]::IsNullOrWhiteSpace($LauncherPath)) {
+    $portableArguments.LauncherPath = [System.IO.Path]::GetFullPath($LauncherPath)
+}
 if (-not [string]::IsNullOrWhiteSpace($OutputRoot)) {
     $OutputRoot = [System.IO.Path]::GetFullPath($OutputRoot)
     $portableArguments.OutputRoot = $OutputRoot

@@ -1,6 +1,7 @@
 param(
     [string]$Version,
-    [string]$OutputRoot
+    [string]$OutputRoot,
+    [string]$LauncherPath
 )
 
 $ErrorActionPreference = "Stop"
@@ -22,6 +23,14 @@ $OutputRoot = [System.IO.Path]::GetFullPath($OutputRoot)
 $packageName = "AlgoArchive-$Version-Windows-x64"
 $staging = Join-Path $OutputRoot $packageName
 $archivePath = Join-Path $OutputRoot "$packageName.zip"
+if ([string]::IsNullOrWhiteSpace($LauncherPath)) {
+    $LauncherPath = Join-Path $projectRoot "AlgoArchive.exe"
+} else {
+    $LauncherPath = [System.IO.Path]::GetFullPath($LauncherPath)
+}
+if (-not (Test-Path -LiteralPath $LauncherPath -PathType Leaf)) {
+    throw "启动器文件不存在: $LauncherPath"
+}
 
 $requiredFiles = @(
     "app.py",
@@ -36,6 +45,7 @@ $requiredFiles = @(
     "CHANGELOG.md",
     "TEST_REPORT.md",
     "docs\history\TEST_REPORT-through-2.4.0.md",
+    "launcher\README.md",
     "THIRD_PARTY.txt",
     "LICENSE",
     "DISCLAIMER.md",
@@ -47,7 +57,7 @@ foreach ($name in $requiredFiles) {
         throw "缺少发布文件: $path"
     }
 }
-$launcherVersionInfo = (Get-Item -LiteralPath (Join-Path $projectRoot "AlgoArchive.exe")).VersionInfo
+$launcherVersionInfo = (Get-Item -LiteralPath $LauncherPath).VersionInfo
 foreach ($property in @("FileVersion", "ProductVersion")) {
     $actualVersion = ([string]$launcherVersionInfo.$property).Trim()
     if ($actualVersion -ne $Version) {
@@ -63,7 +73,7 @@ $launcherProbe = @(
     & $python `
         -X utf8 `
         $launcherVerifier `
-        (Join-Path $projectRoot "AlgoArchive.exe") `
+        $LauncherPath `
         --version $Version `
         --icon (Join-Path $projectRoot "ACM-ICPC-Windows.ico") `
         --source (Join-Path $projectRoot "launcher\AlgoArchive.cpp") 2>&1
@@ -106,6 +116,9 @@ New-Item -ItemType Directory -Path $staging | Out-Null
 foreach ($name in $requiredFiles) {
     $sourcePath = Join-Path $projectRoot $name
     $destinationPath = Join-Path $staging $name
+    if ($name -eq "AlgoArchive.exe") {
+        $sourcePath = $LauncherPath
+    }
     $destinationDirectory = Split-Path -Parent $destinationPath
     if (-not (Test-Path -LiteralPath $destinationDirectory -PathType Container)) {
         New-Item -ItemType Directory -Path $destinationDirectory -Force | Out-Null

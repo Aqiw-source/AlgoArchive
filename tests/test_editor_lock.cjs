@@ -149,7 +149,8 @@ async function main() {
       assert.equal((await api(`/api/${resource}/${entity.id}`))[kind].code_locked, false);
       assert.equal(await page.locator("#code-input").inputValue(), draft);
       assert.equal(await page.locator("#code-input").evaluate(el => el.readOnly), false);
-      assert.ok(await page.locator("#editor-error").textContent());
+      await page.waitForFunction(() => document.querySelector("#editor-error").textContent.includes("记录已发生变化"));
+      assert.match(await page.locator("#editor-error").textContent(),/请先复制当前代码/);
       await page.reload(); await page.locator("#code-input").waitFor();
       const retryCode = code + "// lock request retry\n";
       await page.locator("#code-input").fill(retryCode);

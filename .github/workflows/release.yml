@@ -82,11 +82,15 @@ jobs:
       - name: Build release artifacts
         shell: pwsh
         run: |
+          $launcherOutput = Join-Path $env:RUNNER_TEMP "AlgoArchive-$env:RELEASE_VERSION.exe"
           .\launcher\build-launcher.ps1 `
             -Version $env:RELEASE_VERSION `
             -Compiler $env:RELEASE_GXX `
-            -ResourceCompiler $env:RELEASE_WINDRES
-          .\scripts\build-release.ps1 -Version $env:RELEASE_VERSION
+            -ResourceCompiler $env:RELEASE_WINDRES `
+            -OutputPath $launcherOutput
+          .\scripts\build-release.ps1 `
+            -Version $env:RELEASE_VERSION `
+            -LauncherPath $launcherOutput
       - name: Add verified C++ compiler archive to release assets
         shell: pwsh
         run: |

@@ -476,6 +476,11 @@ int main() {
     }
 }`, "5 3\n1 2 3 4 5\n2 2 4\n1 1 3 2\n2 1 3\n", "9\n12\n");
   return { profile: { name: "Aqiw · 演示题库", avatar: "" }, contests, problems, algorithms,
+    problem_links: [
+      { id: "demo-favorite-acwing-163-a", name: "AcWing 163 场周赛 A · 局部最小值", platform: "AcWing", url: "https://www.acwing.com/problem/content/6101/", sort_order: 0, version: 1 },
+      { id: "demo-favorite-luogu-p1001", name: "P1001 · A+B Problem", platform: "洛谷", url: "https://www.luogu.com.cn/problem/P1001", sort_order: 1, version: 1 },
+      { id: "demo-favorite-note", name: "待补题：稍后查找原题", platform: "Codeforces", url: "无", sort_order: 2, version: 1 },
+    ],
     problem_order_version: 1, contest_order_version: 1, algorithm_order_version: 1 };
 }
 

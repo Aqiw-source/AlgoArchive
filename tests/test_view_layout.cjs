@@ -57,9 +57,14 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
      await page.locator('.platform-help').evaluate(hint=>hint.style.removeProperty('max-width'));
     }
     const list=page.locator('.platform-options:not([hidden])'),box=await list.boundingBox();
-    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.wheel(0,900);await delay(100);
+    const initialWheel=await list.evaluate(element=>({top:element.scrollTop,full:element.scrollHeight,height:element.clientHeight}));
+    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.wheel(0,360);
+    if(initialWheel.full>initialWheel.height){
+     await page.waitForFunction(()=>{const element=document.querySelector('.platform-options:not([hidden])');return element&&element.scrollTop>0;},undefined,{timeout:1500});
+    }
     const wheel=await list.evaluate(e=>({top:e.scrollTop,full:e.scrollHeight,height:e.clientHeight,modal:document.querySelector('#modal').scrollTop}));
-    assert.ok(wheel.top>0||wheel.full<=wheel.height,'options can scroll');assert.equal(wheel.modal,geometry.modalScroll,'menu wheel does not move dialog');
+    assert.ok(wheel.top>initialWheel.top||wheel.full<=wheel.height,'options can scroll');
+    assert.equal(wheel.modal,geometry.modalScroll,'menu wheel does not move dialog');
     await input.press('Escape');await input.click();assert.equal(await list.evaluate(e=>e.scrollTop),0,'reopening starts at first option');
     for(let i=0;i<10;i++)await input.press('ArrowDown');
     const last=page.locator('[data-platform-value="POJ"]');
