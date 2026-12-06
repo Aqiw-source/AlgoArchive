@@ -45,11 +45,11 @@ from cph_runner import (
 )
 
 
-APP_VERSION = "2.7.2"
+APP_VERSION = "2.7.3"
 CARD_COLORS = ("blue", "cyan", "green", "amber", "rose", "violet")
 SIDEBAR_ART_IMAGES = ("debug", "thinking", "celebration")
 ROOT = Path(__file__).resolve().parent
-DATABASE_SCHEMA_VERSION = 14
+DATABASE_SCHEMA_VERSION = 15
 SUPPORTED_DATABASE_VERSIONS = set(range(1, DATABASE_SCHEMA_VERSION + 1))
 PROBLEM_PLATFORM_ALIASES = {
     "codeforces": "Codeforces",
@@ -1186,6 +1186,16 @@ class Repository:
             self._initialize_entity_orders("algorithms")
         if int(schema_version) < 10 or contest_problem_order_added:
             self._initialize_contest_problem_orders()
+        with self.db:
+            self.db.execute("""CREATE TABLE IF NOT EXISTS problem_contests (
+                problem_id TEXT NOT NULL REFERENCES problems(id) ON DELETE CASCADE,
+                contest_id TEXT NOT NULL REFERENCES contests(id) ON DELETE CASCADE,
+                joined_order INTEGER NOT NULL, contest_order INTEGER NOT NULL,
+                PRIMARY KEY(problem_id,contest_id))""")
+            self.db.execute("CREATE INDEX IF NOT EXISTS contest_members ON problem_contests(contest_id,contest_order)")
+            if int(schema_version) < 15:
+                self.db.execute("""INSERT OR IGNORE INTO problem_contests SELECT id,contest_id,0,contest_order
+                    FROM problems WHERE contest_id IS NOT NULL""")
         self._initialize_problem_study(schema_version)
         self.db.executescript("""
             CREATE INDEX IF NOT EXISTS problems_contest ON problems(contest_id);
@@ -2092,7 +2102,7 @@ class Repository:
     def _contest(self, identifier):
         row = self._row("contests", identifier)
         row["card_color"] = self._card_color("contest", identifier)
-        row["problem_count"] = self.db.execute("SELECT COUNT(*) FROM problems WHERE contest_id=?", (identifier,)).fetchone()[0]
+        row["problem_count"] = self.db.execute("SELECT COUNT(*) FROM problem_contests WHERE contest_id=?", (identifier,)).fetchone()[0]
         return row
 
     def _problem(self, identifier, with_code=True):
@@ -2104,6 +2114,7 @@ class Repository:
             "SELECT name FROM algorithms WHERE id=?", (row["algorithm_id"],)
         ).fetchone()
         row["algorithm_name"] = algorithm[0] if algorithm else None
+        self._attach_contests([row], identifier)
         self._attach_problem_tags([row], identifier)
         if with_code:
             row["solutions"] = [dict(item) for item in self.db.execute(
@@ -2300,7 +2311,7 @@ class Repository:
             return 0
         row = self.db.execute(
             "SELECT COALESCE(MAX(contest_order),-1)+1 "
-            "FROM problems WHERE contest_id=?", (identifier,)
+            "FROM problem_contests WHERE contest_id=?", (identifier,)
         ).fetchone()
         return int(row[0])
 
@@ -2321,6 +2332,13 @@ class Repository:
     @staticmethod
     def _problem_edit_payload(old, patch):
         merged = {**old, **patch}
+        if 'contest_ids' in patch and isinstance(patch['contest_ids'], list):
+            wanted = patch['contest_ids']
+            if all(isinstance(c, str) for c in wanted) and len(set(wanted)) == len(wanted):
+                merged['contest_ids'] = [c for c in old['contest_ids'] if c in wanted] + [c for c in wanted if c not in old['contest_ids']]
+        elif 'contest_id' in patch and 'contest_ids' not in patch:
+            first = patch['contest_id']
+            merged['contest_ids'] = ([first] if first else []) + [c for c in old['contest_ids'][1:] if c != first]
         if "algorithm_ids" not in patch and "algorithm_id" in patch:
             # Legacy forms know only the primary tag. They may replace or clear
             # it, but must never drop the additional tags they could not see.
@@ -2331,8 +2349,37 @@ class Repository:
             ]
         return merged
 
+    def _attach_contests(self, rows, identifier=None):
+        by_id = {row['id']: row for row in rows}
+        for row in rows:
+            row['contest_ids'] = []
+            row['contest_orders'] = {}
+        sql = 'SELECT problem_id,contest_id,contest_order FROM problem_contests'
+        params = ()
+        if identifier is not None:
+            sql += ' WHERE problem_id=?'
+            params = (identifier,)
+        for pid, cid, order in self.db.execute(sql + ' ORDER BY problem_id,joined_order', params):
+            by_id[pid]['contest_ids'].append(cid)
+            by_id[pid]['contest_orders'][cid] = order
+
+    def _write_contest_members(self, identifier, ids):
+        existing = dict(self.db.execute('SELECT contest_id,contest_order FROM problem_contests '
+                                        'WHERE problem_id=? ORDER BY joined_order', (identifier,)))
+        if list(existing) != ids:
+            self.db.executemany('DELETE FROM problem_contests WHERE problem_id=? AND contest_id=?',
+                                ((identifier, cid) for cid in existing.keys() - set(ids)))
+            for ordinal, cid in enumerate(ids):
+                if cid not in existing:
+                    existing[cid] = self._next_contest_order(cid)
+                self.db.execute('INSERT INTO problem_contests VALUES (?,?,?,?) ON CONFLICT(problem_id,contest_id) '
+                                'DO UPDATE SET joined_order=excluded.joined_order', (identifier,cid,ordinal,existing[cid]))
+        self.db.execute('UPDATE problems SET contest_id=?,contest_order=? WHERE id=?',
+                        (ids[0] if ids else None, existing[ids[0]] if ids else 0, identifier))
+
     def _write_study_fields(self, identifier, values):
         """Persist an already validated selection inside the caller's transaction."""
+        self._write_contest_members(identifier, values["contest_ids"])
         current = dict(self.db.execute(
             "SELECT algorithm_id,problem_order FROM problem_algorithms "
             "WHERE problem_id=? ORDER BY tag_order", (identifier,)))
@@ -2367,10 +2414,14 @@ class Repository:
         contest_id = payload.get("contest_id")
         if contest_id == "":
             contest_id = None
-        if contest_id is not None:
-            if not isinstance(contest_id, str):
-                raise AppError("所属比赛不正确")
-            contest = self._row("contests", contest_id)
+        if contest_id is not None and not isinstance(contest_id,str):
+            raise AppError('所属比赛不正确')
+        contest_ids = payload.get('contest_ids', [contest_id] if contest_id else [])
+        if not isinstance(contest_ids, list) or not all(isinstance(c, str) and c for c in contest_ids) or len(contest_ids) != len(set(contest_ids)):
+            raise AppError('所属比赛必须是不重复的比赛 ID 列表')
+        contest_id = contest_ids[0] if contest_ids else None
+        for member in contest_ids:
+            contest = self._row("contests", member)
             if platform_identity(contest["platform"]) != platform_identity(platform):
                 raise AppError("题目与所属比赛必须来自同一平台")
         if "algorithm_ids" in payload:
@@ -2401,7 +2452,7 @@ class Repository:
         if len(encoded) > MAX_CODE_BYTES:
             raise AppError("单道题目的代码不能超过 2 MiB", 413, "too_large")
         return dict(platform=platform, number=number, name=name, url=url, normalized_url=url,
-                    language=language, contest_id=contest_id, algorithm_id=ids[0] if ids else None,
+                    language=language, contest_id=contest_id, contest_ids=contest_ids, algorithm_id=ids[0] if ids else None,
                     algorithm_ids=ids, study_status=status, mistake_note=note), encoded
 
     def _validate_algorithm(self, payload):
@@ -2474,7 +2525,7 @@ class Repository:
         with self.lock:
             self._ready()
             contests = [dict(r) for r in self.db.execute("""SELECT c.*,
-                (SELECT COUNT(*) FROM problems p WHERE p.contest_id=c.id) AS problem_count
+                (SELECT COUNT(*) FROM problem_contests p WHERE p.contest_id=c.id) AS problem_count
                 FROM contests c ORDER BY c.sort_order, c.updated_at DESC, c.id""")]
             problems = [dict(r) for r in self.db.execute("""SELECT p.*,
                 c.title AS contest_title, a.name AS algorithm_name
@@ -2482,6 +2533,7 @@ class Repository:
                 LEFT JOIN contests c ON p.contest_id=c.id
                 LEFT JOIN algorithms a ON p.algorithm_id=a.id
                 ORDER BY p.updated_at DESC,p.id""")]
+            self._attach_contests(problems)
             self._attach_problem_tags(problems)
             algorithms = [
                 dict(row)
@@ -2615,7 +2667,7 @@ class Repository:
             if (
                 platform_identity(platform) != platform_identity(old["platform"])
                 and self.db.execute(
-                    "SELECT 1 FROM problems WHERE contest_id=? LIMIT 1",
+                    "SELECT 1 FROM problem_contests WHERE contest_id=? LIMIT 1",
                     (identifier,),
                 ).fetchone()
             ):
@@ -2647,7 +2699,7 @@ class Repository:
                 self._write_problem_tests(identifier, tests, timestamp)
                 self._write_solutions(identifier, payload.get("solutions", []))
                 self._write_code_lock("problem", identifier, code_locked)
-                self._touch_contests([values["contest_id"]], timestamp)
+                self._touch_contests(values["contest_ids"], timestamp)
                 for tag in values["algorithm_ids"]:
                     self._touch_algorithm(tag, timestamp)
                 self._sync_platform_orders()
@@ -2709,7 +2761,7 @@ class Repository:
                     self.db.execute("INSERT INTO pending_files(action,path,content) VALUES ('write',?,?)", (path, encoded))
                 if path != old["code_path"]:
                     self.db.execute("INSERT INTO pending_files(action,path,content) VALUES ('delete',?,NULL)", (old["code_path"],))
-                self._touch_contests([old["contest_id"], values["contest_id"]], timestamp)
+                self._touch_contests(old["contest_ids"] + values["contest_ids"], timestamp)
                 for tag in set(old["algorithm_ids"]) | set(values["algorithm_ids"]):
                     self._touch_algorithm(tag, timestamp)
                 if platform_workspace_key(old["platform"]) != platform_workspace_key(values["platform"]):
@@ -2775,7 +2827,7 @@ class Repository:
                 raise AppError("题目顺序中不能包含重复题目")
             current_ids = {
                 row[0] for row in self.db.execute(
-                    "SELECT id FROM problems WHERE contest_id=?", (identifier,)
+                    "SELECT problem_id FROM problem_contests WHERE contest_id=?", (identifier,)
                 )
             }
             if set(problem_ids) != current_ids:
@@ -2789,6 +2841,8 @@ class Repository:
                     [(order, problem_id, identifier)
                      for order, problem_id in enumerate(problem_ids)],
                 )
+                self.db.executemany('UPDATE problem_contests SET contest_order=? WHERE problem_id=? AND contest_id=?',
+                                    [(order,pid,identifier) for order,pid in enumerate(problem_ids)])
                 self._touch_contests([identifier], now())
             return self._contest(identifier)
 
@@ -2940,7 +2994,7 @@ class Repository:
     def _import_fields(self, raw, warnings):
         if not isinstance(raw, dict):
             raise AppError("题目必须是 JSON 对象")
-        fields = {"platform", "number", "name", "url", "language", "code", "contest_id",
+        fields = {"platform", "number", "name", "url", "language", "code", "contest_id", "contest_ids",
                   "algorithm_id", "algorithm_ids", "study_status", "mistake_note", "tests", "code_locked"}
         item = {key: value for key, value in raw.items() if key in fields}
         aliases = {"contest", "contest_title", "algorithm", "algorithm_name"}
@@ -3053,7 +3107,7 @@ class Repository:
                     old_tests = [{"input": t["input"], "output": t["output"]} for t in old["tests"]]
                     if tests == old_tests:
                         tests = None
-                    changes = [k for k in ("platform", "number", "name", "url", "contest_id",
+                    changes = [k for k in ("platform", "number", "name", "url", "contest_id", "contest_ids",
                                            "algorithm_ids", "study_status", "mistake_note", "language")
                                if values[k] != old[k]]
                     metadata_changed = any(k != "language" for k in changes)
@@ -3067,7 +3121,7 @@ class Repository:
                                actions=["skip"] if lock_error or not changes else ["skip", "update"], changes=changes)
                     if metadata_changed and (code_changed or tests is not None or lock_error):
                         row["actions"].insert(1, "update_metadata")
-                    op = {"old": {k: old[k] for k in ("id", "contest_id", "contest_order", "algorithm_ids", "code_path", "language")},
+                    op = {"old": {k: old[k] for k in ("id", "contest_id", "contest_ids", "contest_order", "algorithm_ids", "code_path", "language")},
                           "encoded": encoded if code_changed else None}
                 else:
                     values, encoded = self._validate_problem({"language": "cpp", **item})
@@ -3145,7 +3199,7 @@ class Repository:
                         self.db.execute("""UPDATE problems SET platform=:platform,number=:number,name=:name,url=:url,
                             normalized_url=:normalized_url,language=:language,contest_id=:contest_id,contest_order=:contest_order,
                             updated_at=:ts,code_path=:path,version=version+1 WHERE id=:id""", params)
-                        contests.add(old["contest_id"])
+                        contests.update(old["contest_ids"])
                         algorithms.update(old["algorithm_ids"])
                     else:
                         params["global_order"] = self._next_problem_global_order()
@@ -3161,7 +3215,7 @@ class Repository:
                         self.db.execute("INSERT INTO pending_files(action,path,content) VALUES ('delete',?,NULL)", (old["code_path"],))
                     if not keep_source and op["tests"] is not None:
                         self._write_problem_tests(identifier, op["tests"], timestamp)
-                    contests.add(v["contest_id"])
+                    contests.update(v["contest_ids"])
                     algorithms.update(v["algorithm_ids"])
                 if ids:
                     self._touch_contests(contests, timestamp)
@@ -3180,6 +3234,7 @@ class Repository:
         with self.lock:
             self._ready()
             old = self._row("problems", identifier)
+            self._attach_contests([old], identifier)
             self._version(old, payload)
             if payload.get("confirmed") is not True:
                 raise AppError("删除题目会同时删除代码文件，请再次确认", 400, "confirmation_required")
@@ -3188,7 +3243,7 @@ class Repository:
                 self.db.execute("DELETE FROM problems WHERE id=?", (identifier,))
                 self._write_code_lock("problem", identifier, False)
                 self.db.execute("INSERT INTO pending_files(action,path,content) VALUES ('delete',?,NULL)", (old["code_path"],))
-                self._touch_contests([old["contest_id"]], now())
+                self._touch_contests(old["contest_ids"], now())
                 timestamp = now()
                 for (tag,) in tags:
                     self._touch_algorithm(tag, timestamp)
@@ -3204,6 +3259,15 @@ class Repository:
             if payload.get("confirmed") is not True or type(payload.get("keep_problems")) is not bool:
                 raise AppError("请确认删除比赛，并选择是否保留题目和代码", 400, "confirmation_required")
             with self.db:
+                # A shared record belongs to the remaining contests even when exclusive problems are deleted.
+                members = self.db.execute('SELECT problem_id FROM problem_contests WHERE contest_id=?', (identifier,)).fetchall()
+                for (pid,) in members:
+                    remaining = [r[0] for r in self.db.execute('SELECT contest_id FROM problem_contests WHERE problem_id=? '
+                        'AND contest_id<>? ORDER BY joined_order', (pid, identifier))]
+                    if remaining or payload['keep_problems']:
+                        self._write_contest_members(pid, remaining)
+                        self.db.execute('UPDATE problems SET version=version+1,updated_at=? WHERE id=?', (now(),pid))
+                        self._touch_contests(remaining,now())
                 if payload["keep_problems"]:
                     self.db.execute("UPDATE problems SET contest_id=NULL,updated_at=?,version=version+1 WHERE contest_id=?", (now(), identifier))
                 else:

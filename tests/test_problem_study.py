@@ -33,6 +33,22 @@ class ProblemStudyTests(unittest.TestCase):
             (p for p in self.repo.state()["problems"] if tag in p["algorithm_ids"]),
             key=lambda p: p["algorithm_orders"][tag])]
 
+    def test_shared_contest_order_and_deleting_primary_preserves_code(self):
+        a, b = [self.repo.create_contest(dict(title=n, platform='AcWing', url=n))['id'] for n in ('A','B')]
+        shared = self.problem('shared', contest_ids=[a,b])
+        single = self.problem('single', contest_id=b)
+        self.assertEqual(shared['contest_ids'], [a,b])
+        updated = self.edit(shared, contest_ids=[b,a], code='// shared code')
+        self.assertEqual(updated['contest_id'], a)
+        self.repo.reorder_contest_problems(b, dict(version=self.repo.get_contest(b)['version'],
+                                                   problem_ids=[single['id'], shared['id']]))
+        self.assertEqual(self.repo.get_problem(shared['id'])['contest_orders'], {a:0,b:1})
+        self.repo.delete_contest(a, dict(version=self.repo.get_contest(a)['version'],confirmed=True,keep_problems=False))
+        remaining = self.repo.get_problem(shared['id'])
+        self.assertEqual((remaining['contest_ids'], remaining['contest_id'], remaining['contest_order'], remaining['code']),
+                         ([b], b, 1, '// shared code'))
+        self.assertEqual(self.repo.get_contest(b)['problem_count'], 2)
+
     def test_study_fields_and_legacy_edits(self):
         p = self.problem("p", algorithm_ids=[self.a, self.b])
         self.assertEqual((p["study_status"], p["mistake_note"]), ("unseen", ""))

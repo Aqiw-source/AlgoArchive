@@ -494,6 +494,12 @@ int main() {
 `,
     tests: [{ ordinal: 0, input: '4\n3 -2 7 1\n', output: '9\n' }],
   });
+  const practice = { ...common, id:'yokohama-review', platform:'Codeforces', title:'横滨赛后补题',
+    url:'https://codeforces.com/gym/106268', sort_order:contests.length, problem_count:1 };
+  contests.push(practice);
+  const tatami=problems.find(p=>p.id==='p-icpc-yokohama-A');
+  tatami.contest_ids=[tatami.contest_id, practice.id];
+  tatami.contest_orders={ [tatami.contest_id]:0, [practice.id]:0 };
   return { profile: { name: "Aqiw · 演示题库", avatar: "" }, contests, problems, algorithms,
     problem_order_version: 1, contest_order_version: 1, algorithm_order_version: 1 };
 }

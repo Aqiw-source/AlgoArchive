@@ -59,6 +59,10 @@ async function main() {
     await capture("home", ".stats-grid", "dashboard.png");
     assert.equal(await page.locator('.workspace-nav a[data-nav^="platform/"]').count(), 5);
     assert.equal(await page.locator("#nav-problems").textContent(), String(fixture.problems.length));
+    const sharedId='p-icpc-yokohama-A';
+    assert.equal(await page.locator(`[data-problem-preview="${sharedId}"] .contest-relation`).getAttribute('data-open-contest'),'icpc-yokohama');
+    await capture('contest/yokohama-review','.contest-relation','shared-contest.png');
+    assert.equal(await page.locator(`[data-problem-preview="${sharedId}"] .contest-relation`).innerText(),'横滨赛后补题');
     await capture("contests", ".contest-card", "contests.png");
     for (const [id, count, file] of [
       ["acwing-weekly-163", 3, "acwing-contest.png"],

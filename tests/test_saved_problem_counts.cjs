@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const source=fs.readFileSync(path.join(__dirname,'../web/app.js'),'utf8');
 function actualHelper(state){
-  const start=source.indexOf('  function mergeSavedProblem('),end=source.indexOf('  function showSyncError(',start);
+  const start=source.indexOf('  function contestIds('),end=source.indexOf('  function showSyncError(',start);
   assert.ok(start>=0&&end>start);
   let renders=0;
   const context=vm.createContext({state,renderCounts:()=>renders++});

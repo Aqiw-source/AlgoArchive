@@ -44,9 +44,11 @@
       if (total > 2 * 1024 * 1024) fail("全部测试用例合计不能超过 2 MiB。");
       return result;
     };
-    const getProblem = p => ({ ...p, contest_title: data.contests.find(c => c.id === p.contest_id)?.title || null, algorithm_name: data.algorithms.find(a => a.id === p.algorithm_id)?.name || null });
+    const memberships = p => p.contest_ids || (p.contest_id ? [p.contest_id] : []);
+    const orderIn = (p,id) => p.contest_orders?.[id] ?? p.contest_order ?? 0;
+    const getProblem = p => ({ ...p, contest_ids: [...memberships(p)], contest_title: data.contests.find(c => c.id === p.contest_id)?.title || null, algorithm_name: data.algorithms.find(a => a.id === p.algorithm_id)?.name || null });
     const getAlgorithm = a => ({ ...a, snippets: snippets.filter(s => s.algorithm_id === a.id), problem_count: data.problems.filter(p => p.algorithm_id === a.id).length });
-    const getContest = c => ({ ...c, problem_count: data.problems.filter(p => p.contest_id === c.id).length });
+    const getContest = c => ({ ...c, problem_count: data.problems.filter(p => memberships(p).includes(c.id)).length });
     const platformKey = value => {
       const label=platform(value);
       return ({Codeforces:'codeforces',AtCoder:'atcoder',AcWing:'acwing','洛谷':'luogu','牛客':'niuke','蓝桥杯':'lanqiao',HDU:'hdu','码蹄集':'matiji','力扣':'leetcode',POJ:'poj'})[label]||label.toLowerCase();
@@ -109,6 +111,16 @@
       }
       if (p.platform !== undefined) p.platform = platform(p.platform);
       if (p.tests !== undefined) p.tests = tests(p.tests);
+      if(kind === 'problem') {
+        const previous = old ? memberships(old) : [];
+        let ids = p.contest_ids;
+        if(ids === undefined) ids = p.contest_id === undefined ? previous : [p.contest_id,...previous.slice(1).filter(id=>id!==p.contest_id)].filter(Boolean);
+        if(!Array.isArray(ids) || ids.some(id=>typeof id!=='string'||!id) || new Set(ids).size!==ids.length) fail('所属比赛列表无效');
+        ids.forEach(id=>{if(platformKey(find(data.contests,id).platform)!==platformKey(p.platform||old?.platform||find(data.contests,id).platform))fail('题目平台必须与比赛一致。');});
+        p.contest_ids=[...previous.filter(id=>ids.includes(id)),...ids.filter(id=>!previous.includes(id))];
+        p.contest_id=p.contest_ids[0]||null;
+        p.contest_orders=Object.fromEntries(ids.map(id=>[id,previous.includes(id)?orderIn(old,id):nextContestOrder(id)]));
+      }
       if (p.contest_id) {
         const c = find(data.contests, p.contest_id);
         if (p.platform && p.platform !== c.platform) fail("题目平台必须与比赛一致。");
@@ -120,19 +132,19 @@
       if (!old && !p[key]) fail("名称不能为空。");
       return p;
     };
-    const nextContestOrder = id => id ? Math.max(-1, ...data.problems.filter(p => p.contest_id === id).map(p => p.contest_order)) + 1 : 0;
+    const nextContestOrder = id => id ? Math.max(-1, ...data.problems.filter(p => memberships(p).includes(id)).map(p => orderIn(p,id))) + 1 : 0;
     const touchContests = ids => new Set(ids.filter(Boolean)).forEach(id => touch(find(data.contests, id)));
     const insertProblem = p => {
       const item = { ...base(), platform: "", number: "", name: "", language: "cpp", code: "", code_locked: false, url: "", tests: [], contest_id: null, algorithm_id: null,
         global_order: data.problems.length, algorithm_order: data.problems.length, ...p, contest_order: nextContestOrder(p.contest_id) };
       data.problems.push(item);
-      touchContests([item.contest_id]);
+      touchContests(memberships(item));
       return getProblem(item);
     };
     function dispatch(method, route, payload) {
       if (method === "GET" && route === "/api/state") return state();
       if (method === "GET" && route === "/api/settings") return { settings: {
-        version: options.version || globalThis.__DEMO_VERSION__ || "2.7.2", address: options.address || "GitHub Pages · 在线演示", database_schema: "演示内存数据",
+        version: options.version || globalThis.__DEMO_VERSION__ || "2.7.3", address: options.address || "GitHub Pages · 在线演示", database_schema: "演示内存数据",
         data_dir: "当前页面内存（刷新重置）", config_path: "不适用（在线演示）", log_path: "不适用（在线演示）", backup_dir: "不适用（在线演示）",
         browser: { mode: "default", window_mode: "tab" },
         sidebar_art: data.sidebar_art,
@@ -187,10 +199,10 @@
       const contestOrder = route.match(/^\/api\/contests\/([^/]+)\/problems\/order$/);
       if (method === "PUT" && contestOrder) {
         const c = find(data.contests, contestOrder[1]); version(c, payload);
-        const items = data.problems.filter(p => p.contest_id === c.id), ids = payload.problem_ids;
+        const items = data.problems.filter(p => memberships(p).includes(c.id)), ids = payload.problem_ids;
         if (!Array.isArray(ids) || ids.some(id => typeof id !== "string") || new Set(ids).size !== ids.length) fail("题目顺序格式不正确。");
         if (ids.length !== items.length || ids.some(id => !items.some(p => p.id === id))) fail("题目列表已发生变化，请刷新页面后重新调整顺序。", 409);
-        ids.forEach((id, i) => { find(items, id).contest_order = i; }); touch(c);
+        ids.forEach((id, i) => { const p=find(items,id); (p.contest_orders ||= {})[c.id]=i; if(p.contest_id===c.id)p.contest_order=i; }); touch(c);
         return { contest: getContest(c) };
       }
       const snippetPost = route.match(/^\/api\/algorithms\/([^/]+)\/snippets$/);
@@ -240,7 +252,8 @@
             if (kind === "problem") {
               const nextContest = p.contest_id === undefined ? item.contest_id : p.contest_id;
               if (nextContest !== item.contest_id) p.contest_order = nextContestOrder(nextContest);
-              touchContests([item.contest_id, nextContest]);
+              touchContests([...memberships(item),...p.contest_ids]);
+              p.contest_order=p.contest_orders[nextContest]??0;
             }
             Object.assign(item, p); touch(item);
             if (movedPlatform) {
@@ -251,15 +264,22 @@
           }
           const previousProblemCount = data.problems.length;
           if (kind === "contest") {
-            if (payload.keep_problems) data.problems.filter(p => p.contest_id === item.id).forEach(p => { p.contest_id = null; touch(p); });
-            else data.problems = data.problems.filter(p => p.contest_id !== item.id);
+            data.problems=data.problems.filter(p=>{
+              if(!memberships(p).includes(item.id))return true;
+              p.contest_ids=memberships(p).filter(id=>id!==item.id);
+              p.contest_id=p.contest_ids[0]||null;
+              p.contest_order=p.contest_orders?.[p.contest_id]??0;
+              if(p.contest_orders)delete p.contest_orders[item.id];
+              touch(p);touchContests(p.contest_ids);
+              return p.contest_ids.length>0 || payload.keep_problems;
+            });
           }
           if (kind === "algorithm") {
             for (let i = snippets.length - 1; i >= 0; i--) if (snippets[i].algorithm_id === item.id) snippets.splice(i, 1);
             data.problems.filter(p => p.algorithm_id === item.id).forEach(p => { p.algorithm_id = null; touch(p); });
           }
           items.splice(items.indexOf(item), 1);
-          if (kind === "problem") touchContests([item.contest_id]);
+          if (kind === "problem") touchContests(memberships(item));
           if (data.problems.length !== previousProblemCount) syncPlatformOrders();
           return { ok: true };
         }

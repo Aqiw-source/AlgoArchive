@@ -128,6 +128,19 @@ async function main(){
     assert.equal(await page.locator('#study-contest').inputValue(),contest.id,'home queue filter is restored');
     await page.waitForFunction(id=>document.activeElement?.dataset?.openProblem===id,nextId);
     assert.equal(await page.locator('#study-queue-items [data-open-problem]').first().getAttribute('data-open-problem'),nextId,'completion advances focus to the next matching pending problem');
+    const other=(await send('/api/contests',{title:'Second training contest',platform:'Codeforces',url:'https://example.org/second'})).contest;
+    await go('problem/'+problems[0].id);
+    await page.locator('#contest-extra summary').click();
+    await page.locator(`input[name="additional_contest"][value="${other.id}"]`).check();
+    const associationSaved=page.waitForResponse(r=>r.request().method()==='PUT' && r.url().endsWith('/api/problems/'+problems[0].id));
+    await page.locator('#save-problem').click();
+    assert.deepEqual((await (await associationSaved).json()).problem.contest_ids,[contest.id,other.id]);
+    for(const [route,expected] of [['problems',contest.id],['contest/'+other.id,other.id]]){
+      await go(route);
+      const badge=page.locator(`[data-problem-preview="${problems[0].id}"] .contest-relation`);
+      await badge.waitFor({state:'attached'});
+      assert.equal(await badge.getAttribute('data-open-contest'),expected);
+    }
     assert.deepEqual(errors,[]);
     console.log(JSON.stringify({passed:true,checks:['preview action removed while row keyboard preview and Escape focus restoration remain','external title link retained','filter, scroll and row focus restored on all-problems/platform/contest/algorithm routes','browser back restores list state and advances to the next pending row on completion','save-and-return focus advances through filtered problems, platform, contest and algorithm tables','completed home-queue item advances focus to the next matching pending problem','direct problem routes do not inherit an unrelated origin'],browser:await browser.version()},null,2));
   }finally{

@@ -1,6 +1,6 @@
 # AlgoArchive · 算法档案
 
-> 当前版本：**2.7.2**。本地版和在线演示都可从右上角打开七章[使用手册](web/manual.html)，本地版支持离线阅读；[快捷键与 Windows 启动入口说明](web/shortcuts.html#windows)另列键盘操作和桌面/开始菜单链接。首页的 Virtual Judge 是第三方网站入口，与本项目无合作关系；请前往该站自行查题或提交。
+> 当前版本：**2.7.3**。本地版和在线演示都可从右上角打开七章[使用手册](web/manual.html)，本地版支持离线阅读；[快捷键与 Windows 启动入口说明](web/shortcuts.html#windows)另列键盘操作和桌面/开始菜单链接。首页的 Virtual Judge 是第三方网站入口，与本项目无合作关系；请前往该站自行查题或提交。
 > 下载与升级说明见下文，具体变更和验证范围见 [CHANGELOG.md](CHANGELOG.md)、[TEST_REPORT.md](TEST_REPORT.md)。
 
 **本地优先的竞赛题解、比赛与算法模板管理工具**
@@ -15,7 +15,7 @@
 [浏览演示比赛](https://aqiw-source.github.io/AlgoArchive/#contests) ·
 [体验算法模板](https://aqiw-source.github.io/AlgoArchive/#algorithms)
 
-在线演示使用独立数据：15 场比赛或练习选编、114 道题、12 类算法、21 份 C++ 模板，
+在线演示使用独立数据：16 场比赛或练习选编、114 道题、12 类算法、21 份 C++ 模板，
 其中 14 道题目附有完整 C++ 程序和用例。首页「最近编辑」含自编的「练习 · 数列求和」，标记为「未指定平台」。六道题均可点开查看代码；横滨站 F 题是交互题，附固定交互回放。可以在当前页面编辑、保存和锁定代码，刷新后重置。
 编译运行、备份和系统操作需下载本地版；不会连接或修改你的本地题库。
 数据来源见 [演示数据说明](https://github.com/Aqiw-source/AlgoArchive/blob/main/demo/SOURCES.md)。
@@ -26,8 +26,8 @@ Windows 用户的数据目录中，不上传、不自动提交。CPH 兼容测�
 临时目录中编译并运行当前代码，退出测试后清理临时产物。
 
 > [!IMPORTANT]
-> 请下载 Release 中的 `AlgoArchive-2.7.2-Windows-x64-Setup.exe` 或
-> `AlgoArchive-2.7.2-Windows-x64.zip`。不要下载 GitHub 自动生成的
+> 请下载 Release 中的 `AlgoArchive-2.7.3-Windows-x64-Setup.exe` 或
+> `AlgoArchive-2.7.3-Windows-x64.zip`。不要下载 GitHub 自动生成的
 > `Source code (zip)` 或 `Source code (tar.gz)`，源码包不包含 Python
 > 运行环境，普通用户解压后无法直接启动。
 
@@ -38,8 +38,8 @@ Windows 用户的数据目录中，不上传、不自动提交。CPH 兼容测�
 
 | 你要做什么 | 在 Release 选择什么 |
 | --- | --- |
-| 安装到 Windows，使用开始菜单和卸载入口 | `AlgoArchive-2.7.2-Windows-x64-Setup.exe`，按向导安装 |
-| 自选目录或使用便携盘 | `AlgoArchive-2.7.2-Windows-x64.zip`，完整解压后双击 `AlgoArchive.exe` |
+| 安装到 Windows，使用开始菜单和卸载入口 | `AlgoArchive-2.7.3-Windows-x64-Setup.exe`，按向导安装 |
+| 自选目录或使用便携盘 | `AlgoArchive-2.7.3-Windows-x64.zip`，完整解压后双击 `AlgoArchive.exe` |
 | 在本机运行 C++ 用例 | 已有可用 g++ 可直接复用；否则另下 MinGW-w64 GCC 8.1.0 x64 POSIX/SEH 工具链，见[配置步骤](#cph-兼容测试) |
 | 修改源码 | GitHub 自动提供的 Source code；需自行准备开发 Python |
 
@@ -47,12 +47,20 @@ Windows 用户的数据目录中，不上传、不自动提交。CPH 兼容测�
 
 ## 界面预览
 
+### 一道题参加多场比赛
+
+在题目编辑页先选择「所属比赛」，再展开「其他所属比赛」，勾选同平台的其他比赛并保存。首页、全部题目和平台列表只显示最早关联且仍保留的比赛。进入具体比赛时，该列显示当前比赛名，每场比赛可以单独调整题目顺序。各处共用同一份题目、代码和用例。
+
+例如演示中的 **Tatami Renovation** 最初归入横滨区域赛，又加入「横滨赛后补题」。从该补题赛打开即可看到当前归属。移除最初的比赛时，下一场仍关联的比赛会成为总览中显示的比赛。
+
+[![横滨赛后补题中的共享题目](docs/screenshots/shared-contest.png)](docs/screenshots/shared-contest.png)
+
 ### 首页与本地功能
 
-[![2.7.2 演示首页：114 道题，最近编辑含未指定平台的自编练习](docs/screenshots/dashboard.png)](docs/screenshots/dashboard.png)
+[![2.7.3 演示首页：114 道题，最近编辑含未指定平台的自编练习](docs/screenshots/dashboard.png)](docs/screenshots/dashboard.png)
 
 <details>
-<summary>展开 2.7.2 本地版：补题清单、导入预览与离线手册</summary>
+<summary>展开 2.7.3 本地版：补题清单、导入预览与离线手册</summary>
 
 以下截图来自单独创建的示例题库。首页可按比赛查待补题；遇到重复导入时，默认跳过已有题。
 
@@ -200,7 +208,7 @@ VS Code 可能使用另一套编译器或不同的 `-std` 标准。移动工具�
 
 发布版提供 Windows x64 安装程序：
 
-1. 运行 `AlgoArchive-2.7.2-Windows-x64-Setup.exe`。
+1. 运行 `AlgoArchive-2.7.3-Windows-x64-Setup.exe`。
 2. 选择“仅为当前用户安装”或“为所有用户安装”。
 3. 在安装目录页自由选择程序位置。
 4. 仅当“仅为我安装”且当前账户尚无配置时，数据目录页才会出现；此处选择的目录会写入配置。

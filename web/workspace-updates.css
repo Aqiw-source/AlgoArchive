@@ -504,3 +504,9 @@ body:has(#modal[open]) .workspace-nav { overflow: hidden; }
 .solution-tab:focus-visible, .solution-tools button:focus-visible { outline: 2px solid #4969a5; outline-offset: -3px; }
 .solution-tabs + [data-preview-source] { margin-top: 10px; }
 .solution-tools [hidden], .preview-actions[hidden] { display: none; }
+
+#contest-extra:empty { display: none; }
+#contest-extra summary { cursor: pointer; font-weight: 600; }
+.contest-choices { display: grid; gap: 6px; padding: 10px 0; max-height: 190px; overflow: auto; }
+.contest-choices label { display: flex; align-items: center; gap: 8px; }
+.contest-choices input[type="checkbox"] { width: 16px; height: 16px; flex: 0 0 auto; }
