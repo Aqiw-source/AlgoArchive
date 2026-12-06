@@ -45,11 +45,11 @@ from cph_runner import (
 )
 
 
-APP_VERSION = "2.7.3"
+APP_VERSION = "2.7.4"
 CARD_COLORS = ("blue", "cyan", "green", "amber", "rose", "violet")
 SIDEBAR_ART_IMAGES = ("debug", "thinking", "celebration")
 ROOT = Path(__file__).resolve().parent
-DATABASE_SCHEMA_VERSION = 15
+DATABASE_SCHEMA_VERSION = 16
 SUPPORTED_DATABASE_VERSIONS = set(range(1, DATABASE_SCHEMA_VERSION + 1))
 PROBLEM_PLATFORM_ALIASES = {
     "codeforces": "Codeforces",
@@ -1196,6 +1196,7 @@ class Repository:
             if int(schema_version) < 15:
                 self.db.execute("""INSERT OR IGNORE INTO problem_contests SELECT id,contest_id,0,contest_order
                     FROM problems WHERE contest_id IS NOT NULL""")
+        self._enable_independent_copies()
         self._initialize_problem_study(schema_version)
         self.db.executescript("""
             CREATE INDEX IF NOT EXISTS problems_contest ON problems(contest_id);
@@ -1217,6 +1218,39 @@ class Repository:
         self._initialize_card_colors()
         with self.db:
             self._sync_platform_orders(initialize=True)
+
+    def _enable_independent_copies(self):
+        schema = self.db.execute("SELECT sql FROM sqlite_master WHERE name='problems'").fetchone()[0]
+        if 'copy_number' in {col[1] for col in self.db.execute('PRAGMA table_info(problems)')}:
+            return
+        # SQLite requires rebuilding the parent table to remove its URL uniqueness constraint.
+        import re
+        schema, removed = re.subn(r',\s*UNIQUE\s*\(\s*platform\s*,\s*normalized_url\s*\)', '', schema, flags=re.I)
+        if removed == 0 and not any(idx[2] and [c[2] for c in self.db.execute('SELECT * FROM pragma_index_info(?)', (idx[1],))] == ['platform','normalized_url'] for idx in self.db.execute('PRAGMA index_list(problems)')):
+            with self.db:
+                self.db.execute('ALTER TABLE problems ADD COLUMN copy_number INTEGER NOT NULL DEFAULT 1')
+                self.db.execute('CREATE INDEX IF NOT EXISTS problems_url ON problems(normalized_url)')
+                self.db.execute('CREATE INDEX IF NOT EXISTS problems_name ON problems(name COLLATE NOCASE)')
+            return
+        if removed != 1:
+            raise AppError('题库结构不符合预期，未更改原题库', 500)
+        start = schema.index('(')
+        self.db.commit()
+        self.db.execute('PRAGMA foreign_keys=OFF')
+        try:
+            with self.db:
+                self.db.execute('BEGIN')
+                self.db.execute('CREATE TABLE problems_next ' + schema[start:])
+                self.db.execute('INSERT INTO problems_next SELECT * FROM problems')
+                self.db.execute('DROP TABLE problems')
+                self.db.execute('ALTER TABLE problems_next RENAME TO problems')
+                self.db.execute('ALTER TABLE problems ADD COLUMN copy_number INTEGER NOT NULL DEFAULT 1')
+                self.db.execute('CREATE INDEX IF NOT EXISTS problems_url ON problems(normalized_url)')
+                self.db.execute('CREATE INDEX IF NOT EXISTS problems_name ON problems(name COLLATE NOCASE)')
+                if self.db.execute('PRAGMA foreign_key_check').fetchone():
+                    raise AppError('迁移后题目关联校验失败，已回滚', 500)
+        finally:
+            self.db.execute('PRAGMA foreign_keys=ON')
 
     def _initialize_problem_study(self, schema_version):
         columns = {r["name"] for r in self.db.execute("PRAGMA table_info(problems)")}
@@ -2514,12 +2548,18 @@ class Repository:
             ],
         )
 
-    def _duplicate(self, values, identifier=None):
-        existing = self.db.execute("SELECT id FROM problems WHERE platform=? AND normalized_url=?",
-                                   (values["platform"], values["normalized_url"])).fetchone()
-        if existing and existing[0] != identifier:
-            raise AppError("这道题目已存在，请打开已有题目进行编辑或关联比赛，代码不会重复保存。", 409,
-                           "duplicate_problem", existing_id=existing[0])
+    def _creation_copy_number(self, values, confirmed):
+        rows = self.db.execute("""SELECT id,name,number,platform,copy_number FROM problems
+            WHERE (name<>'' AND name=? COLLATE NOCASE) OR normalized_url=? ORDER BY created_at,id""",
+            (values['name'], values['normalized_url'])).fetchall()
+        if not rows:
+            return 1
+        if confirmed is not True:
+            first = rows[0]
+            raise AppError('已存在同名或同链接的题目。', 409, 'duplicate_problem',
+                           existing_id=first['id'], existing_name=first['name'] or first['number'],
+                           existing_platform=first['platform'], match_count=len(rows))
+        return max(row['copy_number'] for row in rows) + 1
 
     def state(self):
         with self.lock:
@@ -2683,7 +2723,7 @@ class Repository:
             values, encoded = self._validate_problem(payload)
             code_locked = self._validated_code_lock(payload)
             tests = self._validated_tests(payload) if "tests" in payload else []
-            self._duplicate(values)
+            copy_number = self._creation_copy_number(values, payload.get("confirm_duplicate"))
             identifier, timestamp = uuid.uuid4().hex, now()
             contest_order = self._next_contest_order(values["contest_id"])
             global_order = self._next_problem_global_order()
@@ -2694,6 +2734,7 @@ class Repository:
                     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,1)""", (identifier, values["platform"], values["number"], values["name"],
                     values["url"], values["normalized_url"], values["language"], values["contest_id"],
                     global_order, contest_order, path, timestamp, timestamp))
+                self.db.execute("UPDATE problems SET copy_number=? WHERE id=?", (copy_number, identifier))
                 self._write_study_fields(identifier, values)
                 self.db.execute("INSERT INTO pending_files(action,path,content) VALUES ('write',?,?)", (path, encoded))
                 self._write_problem_tests(identifier, tests, timestamp)
@@ -2737,7 +2778,11 @@ class Repository:
             self._guard_code_lock(old, payload)
             values, encoded = self._validate_problem(self._problem_edit_payload(old, payload))
             tests = self._validated_tests(payload) if "tests" in payload else None
-            self._duplicate(values, identifier)
+            if (values['platform'], values['normalized_url']) != (old['platform'], old['normalized_url']):
+                conflict = self.db.execute('SELECT id FROM problems WHERE platform=? AND normalized_url=? AND id<>?',
+                    (values['platform'], values['normalized_url'], identifier)).fetchone()
+                if conflict:
+                    raise AppError('该链接已用于另一条题目。', 409, 'duplicate_problem', existing_id=conflict[0])
             contest_order = (
                 old["contest_order"]
                 if values["contest_id"] == old["contest_id"]

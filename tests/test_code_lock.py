@@ -36,7 +36,7 @@ class CodeLockTests(unittest.TestCase):
 
     def test_lock_is_independent_persistent_and_requires_current_version(self):
         first = self.repo.create_problem(self.problem_payload)
-        second = self.repo.create_problem(dict(self.problem_payload, url="hdu.example/2"))
+        second = self.repo.create_problem(dict(self.problem_payload, name="Second", url="hdu.example/2"))
         locked = self.repo.set_code_lock("problem", first["id"], dict(version=1, code_locked=True))
         self.assertFalse(self.repo.get_problem(second["id"])["code_locked"])
         with self.assertRaises(app.AppError) as error:
@@ -89,7 +89,7 @@ class CodeLockTests(unittest.TestCase):
     def test_new_platform_aliases_share_contest_identity(self):
         for alias, canonical in (("lanqiao", "蓝桥杯"), ("hduoj", "HDU"), ("MATIJI", "码蹄集")):
             contest = self.repo.create_contest(dict(platform=alias, title=alias, url=alias + ".example"))
-            problem = self.repo.create_problem(dict(self.problem_payload, platform=canonical,
+            problem = self.repo.create_problem(dict(self.problem_payload, name=alias, platform=canonical,
                                                     url=alias + ".example/1", contest_id=contest["id"]))
             self.assertEqual(contest["platform"], canonical)
             self.assertEqual(problem["platform"], canonical)

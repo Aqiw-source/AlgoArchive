@@ -31,7 +31,7 @@ test("LeetCode and POJ normalize consistently without restricting custom platfor
   for (const [raw, canonical] of [["LeetCode", "力扣"], ["leetcode.cn", "力扣"], ["力扣", "力扣"], ["poj", "POJ"], ["POJ", "POJ"], ["自定义平台", "自定义平台"]]) {
     const c = s.request("POST", "/api/contests", { title: raw, platform: raw, url: "https://example.com" });
     assert.equal(c.body.contest.platform, canonical);
-    const p = s.request("POST", "/api/problems", { name: raw, platform: raw, contest_id: c.body.contest.id });
+    const p = s.request("POST", "/api/problems", { name: raw, confirm_duplicate:true, platform: raw, contest_id: c.body.contest.id });
     assert.equal(p.status, 200);
     assert.equal(p.body.problem.platform, canonical);
   }
@@ -287,7 +287,7 @@ test("platform orders mirror versioning, membership and independent art reads",(
   const fixture=createFixture();fixture.problems=[];fixture.contests=[];fixture.algorithms=[];
   const store=createStore(fixture),request=(method,url,body)=>store.request(method,url,body);
   assert.deepEqual(request('GET','/api/settings/sidebar-art').body.sidebar_art,{image:'celebration',hidden:false});
-  const ids=[];for(let i=0;i<3;i++)ids.push(request('POST','/api/problems',{name:'p'+i,platform:'Codeforces',url:'note',language:'cpp',code:''}).body.problem.id);
+  const ids=[];for(let i=0;i<3;i++)ids.push(request('POST','/api/problems',{name:'p'+i,platform:'Codeforces',url:'note'+i,language:'cpp',code:''}).body.problem.id);
   let order=request('GET','/api/state').body.platform_problem_orders.codeforces;
   assert.deepEqual(order.problem_ids,ids);
   const body={version:order.version,problem_ids:[...ids].reverse()};

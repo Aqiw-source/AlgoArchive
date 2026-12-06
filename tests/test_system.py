@@ -179,7 +179,7 @@ class SystemTests(unittest.TestCase):
         payload = {"platform": "codeforces", "number": "A", "name": "中文题目 <script>",
                    "url": "https://codeforces.com/contest/2000/problem/A",
                    "language": "cpp", "code": "#include <iostream>\nint main() { std::cout << 42; }\n",
-                   "contest_id": None}
+                   "contest_id": None, "confirm_duplicate": True}
         payload.update(overrides)
         return self.request("POST", "/api/problems", payload, expected=(200, 201))["problem"]
 
@@ -443,6 +443,18 @@ class SystemTests(unittest.TestCase):
         self.assertEqual(result.get("existing_id"), problem["id"])
         self.assertEqual(len(self.source_files()), 1)
         self.assertEqual(self.request("GET", "/api/problems/" + problem["id"])["problem"]["code"], problem["code"])
+
+    def test_confirmed_name_or_url_copy_is_independent(self):
+        original = self.problem()
+        for field in ('name', 'url'):
+            with self.subTest(field=field):
+                fields = dict(platform='AcWing', name='Another name', url='https://example.com/new', language='cpp', code='// copy')
+                fields[field] = original[field]
+                self.request('POST', '/api/problems', fields, expected=409)
+                copied = self.request('POST', '/api/problems', {**fields, 'confirm_duplicate':True}, expected=201)['problem']
+                self.assertGreaterEqual(copied['copy_number'], 2)
+                self.assertNotEqual(copied['code_path'], original['code_path'])
+        self.assertEqual(self.request('GET', '/api/problems/'+original['id'])['problem']['code'], original['code'])
 
     def test_known_platform_name_is_normalized_without_restricting_link(self):
         problem = self.problem(

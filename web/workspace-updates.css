@@ -510,3 +510,13 @@ body:has(#modal[open]) .workspace-nav { overflow: hidden; }
 .contest-choices { display: grid; gap: 6px; padding: 10px 0; max-height: 190px; overflow: auto; }
 .contest-choices label { display: flex; align-items: center; gap: 8px; }
 .contest-choices input[type="checkbox"] { width: 16px; height: 16px; flex: 0 0 auto; }
+
+[data-drag-algorithm-problem], [data-drag-order] { touch-action: none; user-select: none; cursor: grab; }
+.problem-dragging, .problem-dragging * { cursor: grabbing; user-select: none; }
+.duplicate-dialog { width: min(480px, 92vw); padding: 0; border: 1px solid #dce2ed; border-radius: 16px; color: #1f2941; }
+.duplicate-dialog::backdrop { background: rgb(31 41 65 / 32%); }
+.duplicate-dialog h2 { font-size: 1.2rem; margin: 0 0 12px; }
+.copy-number { display: inline-grid; place-items: center; flex: none; min-width: 1.6em; height: 1.6em; border: 1px solid #8894b6; border-radius: 50%; color: #4d5b83; font: 600 11px/1 system-ui; font-variant-numeric: tabular-nums; }
+.sort-preview { position: fixed; top: 0; left: 0; z-index: 10000; pointer-events: none; user-select: none; overflow: hidden; border-radius: 8px; background: white; box-shadow: 0 8px 24px #29365535, 0 0 0 1px #aebbe0; }
+.sort-preview * { pointer-events: none !important; }
+.sort-preview > article { margin: 0; }

@@ -86,8 +86,6 @@
   let settingsFocus = '';
   let approvedProblemReturn=false;
   let problemPreviewFocus=null;
-  let draggedAlgorithmProblemId = null;
-  let draggedOrderCard = null;
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const validAvatarData = v => typeof v === 'string' && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
   const avatarSource = v => typeof v === 'string' && (validAvatarData(v) || /^\/api\/profile\/avatar\?v=\d+$/.test(v)) ? v : '';
@@ -414,6 +412,14 @@
     if(generation!==stateGeneration)return false;
     state.contests=data.contests||[];state.problems=data.problems||[];state.algorithms=data.algorithms||[];state.stats=data.stats||null;
     if(localStudy)window.problemDraftRecovery?.reconcile(data.problems);
+    // Count the whole library so a filtered list can still identify the original.
+    const names=new Map(), urls=new Map();
+    for(const problem of state.problems){
+      const name=problem.name?.trim().toLowerCase();
+      if(name)names.set(name,(names.get(name)||0)+1);
+      if(problem.url)urls.set(problem.url,(urls.get(problem.url)||0)+1);
+    }
+    state.numberedOriginals=new Set(state.problems.filter(p=>names.get(p.name?.trim().toLowerCase())>1 || urls.get(p.url)>1).map(p=>p.id));
     state.contestTitles=new Map(state.contests.map(c=>[c.id,c.title]));
     state.contestPlatforms=new Map(state.contests.map(contest=>[contest.id,platformKey(contest.platform)]));
     state.contestHues=contestColors(state.contestPlatforms.values());
@@ -618,14 +624,20 @@
     }).join('');
     return ids.length>1?`<div class="problem-algorithm-tags">${buttons}</div>`:buttons;
   }
+  function copyBadge(p){
+    const n=Number(p.copy_number)||1;
+    if(n===1 && !state.numberedOriginals?.has(p.id))return '';
+    const label=n===1?'最初的记录':`第 ${n} 份记录`;
+    return `<small class="copy-number" title="${label}" aria-label="${label}">${n}</small>`;
+  }
   function problemTable(items, filtered=false, contestId=null) {
     if (!items.length) return empty(filtered?'没有找到匹配的题目':'还没有题目',filtered?'试着调整关键词或筛选条件。':'保存第一份解答，从这里开始积累。',filtered?'':addProblemButton(state.context.contest || '',state.context.platform || '',state.context.algorithm || ''));
-    return `<div class="table-wrap"><table class="problem-table"><thead><tr><th>序号与题目</th><th class="problem-col-platform">平台</th><th class="problem-col-secondary">所属比赛</th><th class="problem-col-secondary">所属算法</th><th class="problem-col-secondary">语言</th><th class="problem-col-secondary">最近修改</th><th>操作</th></tr></thead><tbody>${items.map((p,index) => `<tr class="problem-row-preview" data-problem-preview="${esc(p.id)}" tabindex="0" title="点击空白处查看代码" aria-label="查看第 ${index + 1} 项「${esc(problemName(p))}」的代码"><td><div class="problem-title"><span class="problem-order">${index + 1}</span>${problemTitleLink(p)}</div><div class="compact-platform">${badge(p.platform)}</div>${localStudy?studyBadge(p):''}</td><td class="problem-col-platform">${badge(p.platform)}</td><td class="contest-cell problem-col-secondary">${contestRelation(p,contestId)}</td><td class="contest-cell problem-col-secondary">${algorithmRelation(p)}</td><td class="problem-col-secondary"><span class="lang-badge">${esc(languages[p.language] || p.language)}</span></td><td class="date-cell problem-col-secondary">${time(p.updated_at)}</td><td><div class="table-actions">${problemTableActions(p)}</div></td></tr>`).join('')}</tbody></table></div>`;
+    return `<div class="table-wrap"><table class="problem-table"><thead><tr><th>序号与题目</th><th class="problem-col-platform">平台</th><th class="problem-col-secondary">所属比赛</th><th class="problem-col-secondary">所属算法</th><th class="problem-col-secondary">语言</th><th class="problem-col-secondary">最近修改</th><th>操作</th></tr></thead><tbody>${items.map((p,index) => `<tr class="problem-row-preview" data-problem-preview="${esc(p.id)}" tabindex="0" title="点击空白处查看代码" aria-label="查看第 ${index + 1} 项「${esc(problemName(p))}」的代码"><td><div class="problem-title"><span class="problem-order">${index + 1}</span>${problemTitleLink(p)}${copyBadge(p)}</div><div class="compact-platform">${badge(p.platform)}</div>${localStudy?studyBadge(p):''}</td><td class="problem-col-platform">${badge(p.platform)}</td><td class="contest-cell problem-col-secondary">${contestRelation(p,contestId)}</td><td class="contest-cell problem-col-secondary">${algorithmRelation(p)}</td><td class="problem-col-secondary"><span class="lang-badge">${esc(languages[p.language] || p.language)}</span></td><td class="date-cell problem-col-secondary">${time(p.updated_at)}</td><td><div class="table-actions">${problemTableActions(p)}</div></td></tr>`).join('')}</tbody></table></div>`;
   }
   function cardDragHandle(kind,id,label){
     const enabled=(kind==='contest'&&state.route==='contests')||(kind==='algorithm'&&state.route==='algorithms');
     if(!enabled)return '';
-    return `<span class="card-drag-handle" draggable="true" data-drag-order="${esc(kind)}" data-order-id="${esc(id)}" role="button" tabindex="0" title="拖动调整顺序" aria-label="拖动调整「${esc(label)}」的顺序">⠿</span>`;
+    return `<span class="card-drag-handle" draggable="false" data-drag-order="${esc(kind)}" data-order-id="${esc(id)}" role="button" tabindex="0" title="拖动调整顺序" aria-label="拖动调整「${esc(label)}」的顺序">⠿</span>`;
   }
   function contestCards(items) {
     if (!items.length) return empty('还没有比赛','新建一场比赛，把每一道题目的思路都收好。',addContestButton(state.context.platform || ''));
@@ -709,7 +721,6 @@
     clearAlgorithmDropIndicators();
     document.querySelectorAll('.algorithm-order-row').forEach(row=>row.classList.remove('is-dragging'));
     document.body.classList.remove('problem-dragging');
-    draggedAlgorithmProblemId=null;
   }
   function prepareAlgorithmProblemDragging(){
     clearAlgorithmProblemDragState();
@@ -724,7 +735,7 @@
       const problem=state.problems.find(item=>item.id===problemId);
       const handle=document.createElement('span');
       handle.className='drag-handle';
-      handle.draggable=true;
+      handle.draggable=false;
       handle.dataset.dragAlgorithmProblem=problemId;
       handle.title='拖动调整顺序';
       handle.setAttribute('role','button');
@@ -787,7 +798,6 @@
   function clearOrderCardDragState(){
     document.querySelectorAll('[data-order-card]').forEach(card=>card.classList.remove('is-dragging','drop-before','drop-after'));
     document.body.classList.remove('card-dragging');
-    draggedOrderCard=null;
   }
   function orderCardDropAfter(card,event){
     const columns=getComputedStyle(card.parentElement).gridTemplateColumns.split(' ').filter(Boolean).length;
@@ -1549,6 +1559,21 @@
   function updateCursor(){const a=$('#code-input');if(!a)return;const before=a.value.slice(0,a.selectionStart).split('\n');$('#cursor-status').textContent=`第 ${before.length} 行，第 ${before[before.length-1].length+1} 列 · ${a.value.length.toLocaleString()} 字符`;}
   function updateSaveState(){const status=$('#save-state');if(!status||!state.editor)return;const dirty=isDirty();const standalone=state.editor.entity?.standalone;status.className=`save-state ${dirty?'dirty':'saved'}`;status.textContent=dirty?'● 有未保存的修改':(standalone?'✓ '+draftSavedLabel:(state.editor.entity.id?'✓ '+editorSavedLabel:'尚未保存'));}
   function showEditorError(e){if(localStudy)window.problemDraftRecovery?.flush();const el=$('#editor-error');el.innerHTML=esc(e.message)+(e.existing_id?`<br><button class="text-link" data-open-problem="${esc(e.existing_id)}">打开已有题目 →</button>（当前内容尚未保存）`:'')+(e.status===409&&!e.existing_id?' 请先复制当前代码，再重新打开当前记录查看最新内容。':'');el.scrollIntoView({block:'nearest',behavior:'smooth'});}
+  function confirmIndependentCopy(error){
+    const dialog=document.createElement('dialog');
+    dialog.className='duplicate-dialog';
+    dialog.setAttribute('aria-labelledby','duplicate-heading');
+    dialog.innerHTML=`<form method="dialog"><div class="modal-body"><h2 id="duplicate-heading">已存在同名或同链接的题目</h2><p>题库中已有「${esc(error.existing_name||'未命名题目')}」${error.existing_platform?'（'+esc(error.existing_platform)+'）':''}。继续创建会新增一条带副本编号的独立记录，代码和用例分别保存。</p></div><div class="modal-actions"><button value="cancel" class="btn" autofocus>取消创建</button><button value="create" class="btn primary">继续创建</button></div></form>`;
+    document.body.append(dialog);
+    return new Promise(resolve=>{
+      dialog.addEventListener('close',()=>{const confirmed=dialog.returnValue==='create';dialog.remove();resolve(confirmed);},{once:true});
+      dialog.addEventListener('click',event=>{
+        const button=event.target.closest('button[value]');
+        if(button){event.preventDefault();event.stopPropagation();dialog.close(button.value);}
+      });
+      dialog.showModal();
+    });
+  }
   async function saveProblem(event){
     event?.preventDefault();
     if(state.busy||!state.editor)return false;
@@ -1565,7 +1590,14 @@
     try{
       const old=editor.entity;
       const endpoint=old.id?'/api/problems/'+encodeURIComponent(old.id):'/api/problems';
-      const saved=await api(endpoint,old.id?'PUT':'POST',{...data,tests,...(old.id?{version:old.version}:{})});
+      const payload={...data,tests,...(old.id?{version:old.version}:{})};
+      let saved;
+      try { saved=await api(endpoint,old.id?'PUT':'POST',payload); }
+      catch(error){
+        if(old.id || error.code!=='duplicate_problem')throw error;
+        if(!await confirmIndependentCopy(error))return false;
+        saved=await api(endpoint,'POST',{...payload,confirm_duplicate:true});
+      }
       editor.entity={...saved.problem};
       mergeSavedProblem(saved.problem);
       let refreshError=null;
@@ -2237,90 +2269,102 @@ return `<form id="compiler-settings-form" novalidate><div class="settings-sectio
     const atBottom=Math.ceil(workspaceSidebar.scrollTop+workspaceSidebar.clientHeight)>=workspaceSidebar.scrollHeight;
     if((e.deltaY<0&&atTop)||(e.deltaY>0&&atBottom))e.preventDefault();
   },{passive:false});
-  document.addEventListener('dragstart',e=>{
-    const handle=e.target.closest?.('[data-drag-order]');
-    if(!handle||state.busy){if(handle)e.preventDefault();return;}
-    const card=handle.closest('[data-order-card]');
-    if(!card)return;
-    draggedOrderCard={kind:handle.dataset.dragOrder,id:handle.dataset.orderId};
-    e.dataTransfer.effectAllowed='move';
-    e.dataTransfer.setData('text/plain',`${draggedOrderCard.kind}:${draggedOrderCard.id}`);
-    card.classList.add('is-dragging');
-    e.dataTransfer.setDragImage(card,24,24);
-    document.body.classList.add('card-dragging');
-  });
-  document.addEventListener('dragover',e=>{
-    if(!draggedOrderCard)return;
-    const card=e.target.closest?.(`[data-order-card="${draggedOrderCard.kind}"]`);
-    if(!card||card.dataset.orderId===draggedOrderCard.id)return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect='move';
-    document.querySelectorAll(`[data-order-card="${draggedOrderCard.kind}"]`).forEach(item=>item.classList.remove('drop-before','drop-after'));
-    card.classList.add(orderCardDropAfter(card,e)?'drop-after':'drop-before');
-  });
-  document.addEventListener('drop',async e=>{
-    if(!draggedOrderCard)return;
-    const card=e.target.closest?.(`[data-order-card="${draggedOrderCard.kind}"]`);
-    if(!card||card.dataset.orderId===draggedOrderCard.id)return;
-    e.preventDefault();
-    const {kind,id}=draggedOrderCard;
-    const target=card.dataset.orderId;
-    const after=orderCardDropAfter(card,e);
-    const ids=orderedCardIds(kind);
-    const original=ids.join('\u0000');
-    const from=ids.indexOf(id);
-    if(from<0)return;
+  // Native HTML drag takes ownership of the mouse wheel in Chromium. Capture the
+  // pointer on the grip while leaving normal wheel scrolling to the browser.
+  let pointerSort=null;
+  function liftSortItem(drag){
+    const source=drag.source;
+    const rect=source.getBoundingClientRect();
+    const copy=source.cloneNode(true);
+    const layer=document.createElement('div');
+    layer.className='sort-preview';
+    layer.setAttribute('aria-hidden','true');
+    layer.inert=true;
+    for(const el of [copy,...copy.querySelectorAll('*')]){
+      el.removeAttribute('id');
+      for(const attr of [...el.attributes])if(attr.name.startsWith('data-'))el.removeAttribute(attr.name);
+    }
+    if(source.tagName==='TR'){
+      const table=document.createElement('table');
+      table.className=source.closest('table').className;
+      table.style.cssText='width:100%;min-width:0;table-layout:fixed;margin:0';
+      for(let i=0;i<source.cells.length;i++)copy.cells[i].style.width=source.cells[i].getBoundingClientRect().width+'px';
+      table.createTBody().append(copy);layer.append(table);
+    }else layer.append(copy);
+    layer.style.width=rect.width+'px';
+    drag.offsetX=drag.startX-rect.left;drag.offsetY=drag.startY-rect.top;
+    document.body.append(layer);drag.layer=layer;
+    source.classList.add('is-dragging');
+  }
+  function markPointerTarget(){
+    const drag=pointerSort;
+    if(!drag?.moving)return;
+    drag.layer.style.transform=`translate3d(${drag.x-drag.offsetX}px,${drag.y-drag.offsetY}px,0)`;
+    const target=document.elementFromPoint(drag.x,drag.y)?.closest(drag.selector);
+    drag.indicator?.classList.remove('drop-after','drop-before');
+    drag.indicator=target && target!==drag.source && target.parentElement===drag.source.parentElement ? target:null;
+    if(!drag.indicator)return;
+    const rect=target.getBoundingClientRect();
+    drag.after=drag.kind ? orderCardDropAfter(target,{clientX:drag.x,clientY:drag.y}) : drag.y>rect.top+rect.height/2;
+    target.classList.add(drag.after?'drop-after':'drop-before');
+  }
+  function stopPointerSort(commit){
+    const drag=pointerSort;
+    if(!drag)return;
+    if(commit)markPointerTarget();
+    pointerSort=null;
+    cancelAnimationFrame(drag.frame);
+    if(drag.handle.hasPointerCapture(drag.pointer))drag.handle.releasePointerCapture(drag.pointer);
+    drag.layer?.remove();
+    drag.source.classList.remove('is-dragging');
+    drag.indicator?.classList.remove('drop-before','drop-after');
+    document.body.classList.remove('problem-dragging','card-dragging');
+    if(!commit||!drag.moving||!drag.indicator)return;
+    const targetId=drag.kind ? drag.indicator.dataset.orderId : drag.indicator.dataset.algorithmProblemRow;
+    const ids=drag.kind ? orderedCardIds(drag.kind) : algorithmProblemIds();
+    const from=ids.indexOf(drag.id);
+    if(from<0 || !ids.includes(targetId))return;
     ids.splice(from,1);
-    const targetIndex=ids.indexOf(target);
-    if(targetIndex<0)return;
-    ids.splice(targetIndex+(after?1:0),0,id);
-    clearOrderCardDragState();
-    if(ids.join('\u0000')!==original)await saveOrderCardOrder(kind,ids);
+    const to=ids.indexOf(targetId)+(drag.after?1:0);
+    if(to===from)return;
+    ids.splice(to,0,drag.id);
+    if(drag.kind)saveOrderCardOrder(drag.kind,ids);else saveAlgorithmProblemOrder(ids);
+  }
+  function scrollWhileSorting(){
+    if(!pointerSort?.moving)return;
+    if(!pointerSort.source.isConnected){stopPointerSort(false);return;}
+    const {y}=pointerSort;
+    const top=document.querySelector('.workspace-topbar')?.getBoundingClientRect().bottom||0;
+    const distance=y<top+48 ? -Math.min(24,(top+48-y)/3) : Math.min(24,Math.max(0,(y-innerHeight+48)/3));
+    if(distance)window.scrollBy(0,distance);
+    markPointerTarget();
+    pointerSort.frame=requestAnimationFrame(scrollWhileSorting);
+  }
+  document.addEventListener('pointerdown',e=>{
+    const handle=e.target.closest('[data-drag-algorithm-problem],[data-drag-order]');
+    if(!handle||state.busy||pointerSort||e.button!==0||!e.isPrimary)return;
+    const kind=handle.dataset.dragOrder;
+    const selector=kind ? `[data-order-card="${kind}"]` : '[data-algorithm-problem-row]';
+    const source=handle.closest(selector);
+    if(!source)return;
+    pointerSort={handle,kind,source,selector,pointer:e.pointerId,id:handle.dataset.dragAlgorithmProblem||handle.dataset.orderId,x:e.clientX,y:e.clientY,startY:e.clientY,startX:e.clientX};
+    handle.setPointerCapture(e.pointerId);
   });
-  document.addEventListener('dragend',()=>clearOrderCardDragState());
-  document.addEventListener('dragstart',e=>{
-    const handle=e.target.closest?.('[data-drag-algorithm-problem]');
-    if(!handle||state.busy){if(handle)e.preventDefault();return;}
-    const row=handle.closest('[data-algorithm-problem-row]');
-    draggedAlgorithmProblemId=handle.dataset.dragAlgorithmProblem;
-    e.dataTransfer.effectAllowed='move';
-    e.dataTransfer.setData('text/plain',draggedAlgorithmProblemId);
-    if(row){row.classList.add('is-dragging');e.dataTransfer.setDragImage(row,18,18);}
-    document.body.classList.add('problem-dragging');
+  document.addEventListener('pointermove',e=>{
+    if(!pointerSort||e.pointerId!==pointerSort.pointer)return;
+    const drag=pointerSort;
+    drag.x=e.clientX;drag.y=e.clientY;
+    if(!drag.moving&&Math.hypot(drag.x-drag.startX,drag.y-drag.startY)>3){
+      drag.moving=true;liftSortItem(drag);
+      document.body.classList.add(drag.kind?'card-dragging':'problem-dragging');scrollWhileSorting();
+    }
   });
-  document.addEventListener('dragover',e=>{
-    if(!draggedAlgorithmProblemId)return;
-    const row=e.target.closest?.('[data-algorithm-problem-row]');
-    if(!row||row.dataset.algorithmProblemRow===draggedAlgorithmProblemId)return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect='move';
-    clearAlgorithmDropIndicators();
-    const rect=row.getBoundingClientRect();
-    row.classList.add(e.clientY>rect.top+rect.height/2?'drop-after':'drop-before');
-  });
-  document.addEventListener('drop',async e=>{
-    if(!draggedAlgorithmProblemId)return;
-    const row=e.target.closest?.('[data-algorithm-problem-row]');
-    if(!row||row.dataset.algorithmProblemRow===draggedAlgorithmProblemId)return;
-    e.preventDefault();
-    const dragged=draggedAlgorithmProblemId;
-    const target=row.dataset.algorithmProblemRow;
-    const rect=row.getBoundingClientRect();
-    const after=e.clientY>rect.top+rect.height/2;
-    const ids=algorithmProblemIds();
-    const original=ids.join('\u0000');
-    const from=ids.indexOf(dragged);
-    if(from<0)return;
-    ids.splice(from,1);
-    const targetIndex=ids.indexOf(target);
-    if(targetIndex<0)return;
-    ids.splice(targetIndex+(after?1:0),0,dragged);
-    clearAlgorithmProblemDragState();
-    if(ids.join('\u0000')!==original)await saveAlgorithmProblemOrder(ids);
-  });
-  document.addEventListener('dragend',()=>clearAlgorithmProblemDragState());
+  document.addEventListener('pointerup',e=>{if(pointerSort?.pointer===e.pointerId){pointerSort.x=e.clientX;pointerSort.y=e.clientY;stopPointerSort(true);}});
+  document.addEventListener('lostpointercapture',e=>{if(pointerSort?.pointer===e.pointerId)stopPointerSort(false);});
+  document.addEventListener('keydown',e=>{if(pointerSort&&e.key==='Escape')stopPointerSort(false);});
+  window.addEventListener('blur',()=>stopPointerSort(false));
   document.addEventListener('click',async e=>{
-    if(e.target.closest?.('[data-drag-order]'))return;
+    if(e.target.closest?.('[data-drag-order],[data-drag-algorithm-problem]'))return;
     const t=e.target.closest('button,a,[data-open-contest],[data-open-algorithm]');if(!t)return;if(state.busy){e.preventDefault();return;}
     if(t.hasAttribute('data-settings-link')){
       let destination;

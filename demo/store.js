@@ -144,7 +144,7 @@
     function dispatch(method, route, payload) {
       if (method === "GET" && route === "/api/state") return state();
       if (method === "GET" && route === "/api/settings") return { settings: {
-        version: options.version || globalThis.__DEMO_VERSION__ || "2.7.3", address: options.address || "GitHub Pages · 在线演示", database_schema: "演示内存数据",
+        version: options.version || globalThis.__DEMO_VERSION__ || "2.7.4", address: options.address || "GitHub Pages · 在线演示", database_schema: "演示内存数据",
         data_dir: "当前页面内存（刷新重置）", config_path: "不适用（在线演示）", log_path: "不适用（在线演示）", backup_dir: "不适用（在线演示）",
         browser: { mode: "default", window_mode: "tab" },
         sidebar_art: data.sidebar_art,
@@ -234,6 +234,16 @@
         if (method === "POST" && !resource[2] && kind !== "snippet") {
           const p = validate(kind, payload);
           if (kind === "problem") {
+            const matches=data.problems.filter(item=>(p.name && item.name?.toLowerCase()===p.name.toLowerCase()) || (p.url && item.url===p.url));
+            if(matches.length && payload.confirm_duplicate!==true){
+              const first=matches[0];
+              const error=new Error('已存在同名或同链接的题目。');
+              error.status=409;
+              error.details={code:'duplicate_problem',existing_id:first.id,existing_name:first.name||first.number,existing_platform:first.platform,match_count:matches.length};
+              throw error;
+            }
+            delete p.confirm_duplicate;
+            p.copy_number=1+matches.reduce((n,item)=>Math.max(n,item.copy_number||1),0);
             const problem = insertProblem(p);
             syncPlatformOrders();
             return { problem };
@@ -291,7 +301,7 @@
         const result = dispatch(method.toUpperCase(), route.split("?")[0], copy(payload));
         return { status: 200, body: copy(result) };
       }
-      catch (error) { return { status: error.status || 400, body: { error: error.message, code: "demo_error" } }; }
+      catch (error) { return { status: error.status || 400, body: { error: error.message, code: "demo_error", ...error.details } }; }
     } };
   }
   return { createStore };

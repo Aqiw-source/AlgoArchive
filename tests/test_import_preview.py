@@ -85,7 +85,7 @@ class ImportPreviewTests(unittest.TestCase):
         self.assertEqual(self.repo.get_problem(self.old["id"])["code"], "print(2)")
 
     def test_collision_using_retained_number_and_incoming_platform_is_blocked(self):
-        self.repo.create_problem(dict(self.base, platform="POJ", url="https://oj.example/elsewhere"))
+        self.repo.create_problem(dict(self.base, platform="POJ", name="Elsewhere", url="https://oj.example/elsewhere"))
         # URL identifies one row. Keeping its omitted number would collide with the other.
         rows = [dict(url=self.base["url"], platform="POJ", name="moved")]
         row = self.preview(*rows)["rows"][0]
@@ -99,7 +99,7 @@ class ImportPreviewTests(unittest.TestCase):
 
     def test_conflicting_keys_batch_duplicate_and_ambiguous_reference(self):
         second = dict(self.base, number="P2", url="https://oj.example/2")
-        self.repo.create_problem(second)
+        self.repo.create_problem(dict(second, confirm_duplicate=True))
         new = dict(self.base, number="P9", url="https://oj.example/9")
         rows = [new, dict(new, url="https://oj.example/b"), dict(self.base, url=second["url"])]
         preview = self.preview(*rows)

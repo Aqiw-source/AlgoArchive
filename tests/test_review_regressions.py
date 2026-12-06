@@ -158,7 +158,7 @@ class ReviewStorageTests(unittest.TestCase):
 
     def test_platform_stats_use_canonical_identity(self):
         for i, platform in enumerate(("Codeforces", "ATCODER", "aCwInG", "LUOGU", "NowCoder")):
-            self.repo.create_problem(dict(self.payload, platform=platform, url=f"example.com/{i}"))
+            self.repo.create_problem(dict(self.payload, platform=platform, name=f"Problem {i}", url=f"example.com/{i}"))
         stats = self.repo.state()["stats"]
         for key in ("codeforces", "atcoder", "acwing", "luogu", "niuke"):
             self.assertEqual(stats[key + "_count"], 1)
