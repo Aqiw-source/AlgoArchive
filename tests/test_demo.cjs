@@ -48,22 +48,25 @@ test("substantial public demo data keeps ICPC and Lanqiao separate", () => {
     assert.ok(lanqiao.some(c => c.title.includes(`${year}`) && c.title.includes("国赛")));
   }
   assert.ok(data.contests.some(c => c.platform === "Codeforces" && c.title.includes("Yokohama")));
-  assert.ok(data.problems.every(p => data.contests.some(c => c.id === p.contest_id && c.platform === p.platform)));
+  const contestProblems = data.problems.filter(p => p.contest_id);
+  assert.ok(contestProblems.every(p => data.contests.some(c => c.id === p.contest_id && c.platform === p.platform)));
   assert.equal(new Set(data.problems.map(p => p.id)).size, data.problems.length);
-  assert.ok(data.problems.every(p => /^https:\/\//.test(p.url)));
+  assert.ok(contestProblems.every(p => /^https:\/\//.test(p.url)));
 });
 
 test("all six recent problems on the demo home page open their own C++ programs", () => {
   const store = createStore(createFixture());
   const recent = store.request("GET", "/api/state").body.problems
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 6);
-  assert.deepEqual(recent.map(p => p.id), [..."ABCDEF"].map(letter => `p-icpc-yokohama-${letter}`));
+  assert.ok(recent.some(p => p.id === 'p-independent-sum' && p.platform === '无' && !p.contest_id && p.url === '自编练习'));
   for (const p of recent) {
     const { status, body } = store.request("GET", `/api/problems/${p.id}`);
     assert.equal(status, 200);
     const { code, language, tests } = body.problem;
-    const file = path.join(__dirname, "../demo/solutions", `yokohama-${p.number.toLowerCase()}.cpp`);
-    assert.equal(code, fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n"));
+    if (p.contest_id === 'icpc-yokohama') {
+      const file = path.join(__dirname, "../demo/solutions", `yokohama-${p.number.toLowerCase()}.cpp`);
+      assert.equal(code, fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n"));
+    }
     assert.match(code, /\b(?:int|signed) main\s*\(/);
     assert.equal(language, "cpp");
     assert.ok(tests.length && tests.every(t => t.input && t.output));

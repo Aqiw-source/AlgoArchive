@@ -475,6 +475,25 @@ int main() {
         else cout << t.query(1, 1, n, l, r) << '\\n';
     }
 }`, "5 3\n1 2 3 4 5\n2 2 4\n1 1 3 2\n2 1 3\n", "9\n12\n");
+  problems.find(p => p.id === 'p-icpc-yokohama-A').updated_at = '2026-12-06T09:05:00+00:00';
+  problems.push({
+    ...common, id: 'p-independent-sum', name: '练习 · 数列求和', number: '', platform: '无',
+    url: '自编练习', contest_id: null, algorithm_id: null, global_order: problems.length,
+    language: 'cpp', code_locked: false, updated_at: '2026-12-06T09:00:00+00:00',
+    code: `#include <iostream>
+using namespace std;
+
+// 读入 n 个整数，输出它们的和。
+int main() {
+    int n;
+    if (!(cin >> n)) return 0;
+    long long sum = 0, x;
+    for (int i = 0; i < n && cin >> x; ++i) sum += x;
+    cout << sum << '\\n';
+}
+`,
+    tests: [{ ordinal: 0, input: '4\n3 -2 7 1\n', output: '9\n' }],
+  });
   return { profile: { name: "Aqiw · 演示题库", avatar: "" }, contests, problems, algorithms,
     problem_order_version: 1, contest_order_version: 1, algorithm_order_version: 1 };
 }
