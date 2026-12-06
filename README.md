@@ -49,7 +49,7 @@ Windows 用户的数据目录中，不上传、不自动提交。CPH 兼容测�
 
 ### 首页与本地功能
 
-[![在线演示首页](docs/screenshots/dashboard.png)](docs/screenshots/dashboard.png)
+[![2.7.2 演示首页：114 道题，最近编辑含未指定平台的自编练习](docs/screenshots/dashboard.png)](docs/screenshots/dashboard.png)
 
 <details>
 <summary>展开 2.7.2 本地版：补题清单、导入预览与离线手册</summary>
