@@ -508,6 +508,42 @@ class StorageMigrationTests(unittest.TestCase):
         self.assertEqual((target / "archive.sqlite3").read_bytes(), before)
         self.assertTrue((legacy / "archive.sqlite3").is_file())
 
+    def test_current_version_missing_language_check_is_backed_up_and_repaired_once(self):
+        data = make_v6_data(self.root / 'legacy')
+        # Reproduce a schema-16 database produced by the earlier migration.
+        with mock.patch.object(app_module, '_has_problem_language_check', return_value=True):
+            with closing(Repository(data)) as old:
+                old.db.execute('CREATE INDEX retained_problem_name ON problems(name)')
+                before = old.state()['problems']
+        database = data / 'archive.sqlite3'
+        self.assertTrue(app_module.database_needs_upgrade(database))
+        backups = set((data.parent / 'backups').iterdir())
+        with closing(Repository(data)) as repo:
+            self.assertEqual(repo.state()['problems'], before)
+            self.assertTrue(repo.db.execute("SELECT 1 FROM sqlite_master WHERE name='retained_problem_name'").fetchone())
+            with self.assertRaises(sqlite3.IntegrityError):
+                repo.db.execute("UPDATE problems SET language='invalid'")
+            self.assertFalse(repo.db.execute('PRAGMA foreign_key_check').fetchall())
+        self.assertEqual(len(set((data.parent / 'backups').iterdir()) - backups), 1)
+        self.assertFalse(app_module.database_needs_upgrade(database))
+
+    def test_invalid_legacy_language_keeps_database_and_allows_retry(self):
+        data = make_v1_data(self.root / 'invalid')
+        database = data / 'archive.sqlite3'
+        with closing(sqlite3.connect(database)) as db:
+            db.execute("UPDATE problems SET language='unknown'")
+            db.commit()
+        before = database.read_bytes()
+        with self.assertRaisesRegex(app_module.AppError, '代码语言无效'):
+            Repository(data)
+        self.assertEqual(database.read_bytes(), before)
+        with closing(sqlite3.connect(database)) as db:
+            db.execute("UPDATE problems SET language='cpp'")
+            db.commit()
+        with closing(Repository(data)) as repo:
+            with self.assertRaises(sqlite3.IntegrityError):
+                repo.db.execute("UPDATE problems SET language='invalid'")
+
     def test_v1_database_upgrade_preserves_contest_problem_and_code(self):
         data = make_v1_data(self.root / "upgrade")
 

@@ -412,14 +412,7 @@
     if(generation!==stateGeneration)return false;
     state.contests=data.contests||[];state.problems=data.problems||[];state.algorithms=data.algorithms||[];state.stats=data.stats||null;
     if(localStudy)window.problemDraftRecovery?.reconcile(data.problems);
-    // Count the whole library so a filtered list can still identify the original.
-    const names=new Map(), urls=new Map();
-    for(const problem of state.problems){
-      const name=problem.name?.trim().toLowerCase();
-      if(name)names.set(name,(names.get(name)||0)+1);
-      if(problem.url)urls.set(problem.url,(urls.get(problem.url)||0)+1);
-    }
-    state.numberedOriginals=new Set(state.problems.filter(p=>names.get(p.name?.trim().toLowerCase())>1 || urls.get(p.url)>1).map(p=>p.id));
+    state.copyNumbers=problemCopyNumbers(state.problems);
     state.contestTitles=new Map(state.contests.map(c=>[c.id,c.title]));
     state.contestPlatforms=new Map(state.contests.map(contest=>[contest.id,platformKey(contest.platform)]));
     state.contestHues=contestColors(state.contestPlatforms.values());
@@ -436,10 +429,57 @@
     $('#nav-contests').textContent=state.contests.length;$('#nav-problems').textContent=state.problems.length;$('#nav-algorithms').textContent=state.algorithms.length;
   }
   function contestIds(p){return Array.isArray(p.contest_ids) ? p.contest_ids : p.contest_id ? [p.contest_id] : [];}
+  function problemCopyNumbers(problems){
+    const matches=new Map(), keysByProblem=new Map(), numbers=new Map();
+    for(const problem of problems){
+      const keys=[];
+      const name=problem.name?.trim().toLowerCase();
+      const url=problem.normalized_url || problem.url;
+      if(name)keys.push('name:'+name);
+      if(url)keys.push('url:'+url);
+      keysByProblem.set(problem,keys);
+      for(const key of keys){
+        if(!matches.has(key))matches.set(key,[]);
+        matches.get(key).push(problem);
+      }
+    }
+    // A title and a URL can connect separate pairs. Consume each bucket once.
+    for(const problem of problems){
+      if(!keysByProblem.has(problem))continue;
+      const group=[],pending=[problem];
+      while(pending.length){
+        const item=pending.pop(),keys=keysByProblem.get(item);
+        if(!keys)continue;
+        keysByProblem.delete(item);
+        group.push(item);
+        for(const key of keys){
+          const bucket=matches.get(key);
+          if(!bucket)continue;
+          for(const other of bucket)pending.push(other);
+          matches.delete(key);
+        }
+      }
+      if(group.length===1 && !(problem.copy_number>1))continue;
+      group.sort((a,b)=>String(a.created_at||'').localeCompare(String(b.created_at||'')) ||
+        (a.copy_number||1)-(b.copy_number||1) || a.id.localeCompare(b.id));
+      const used=new Set();
+      let next=1;
+      for(const item of group){
+        const stored=Number(item.copy_number)||1;
+        const number=used.has(stored)?next:stored;
+        numbers.set(item.id,number);
+        used.add(number);
+        while(used.has(next))next++;
+      }
+    }
+    return numbers;
+  }
   function mergeSavedProblem(problem){
     const index=state.problems.findIndex(p=>p.id===problem.id);
     const previous=index<0?null:state.problems[index];
     if(index<0)state.problems.push(problem);else state.problems[index]=problem;
+    if(!previous || previous.name!==problem.name || previous.url!==problem.url || previous.copy_number!==problem.copy_number)
+      state.copyNumbers=problemCopyNumbers(state.problems);
     if(state.stats){
       const adjust=(item,delta)=>{const key=platformKey(item?.platform),field=key+'_count';if(Object.hasOwn(state.stats,field))state.stats[field]=Math.max(0,(Number(state.stats[field])||0)+delta);};
       if(previous)adjust(previous,-1);
@@ -625,8 +665,8 @@
     return ids.length>1?`<div class="problem-algorithm-tags">${buttons}</div>`:buttons;
   }
   function copyBadge(p){
-    const n=Number(p.copy_number)||1;
-    if(n===1 && !state.numberedOriginals?.has(p.id))return '';
+    const n=state.copyNumbers?.get(p.id);
+    if(!n)return '';
     const label=n===1?'最初的记录':`第 ${n} 份记录`;
     return `<small class="copy-number" title="${label}" aria-label="${label}">${n}</small>`;
   }
@@ -682,7 +722,7 @@
   }
   function filtersHTML() {
     const f=state.filter, ctx=state.context;
-    return `<div class="filters"><label class="search-field"><span aria-hidden="true">${icon('search')}</span><input id="filter-query" aria-label="搜索题目" placeholder="搜索题目、编号或比赛…" value="${esc(f.q)}"></label>${ctx.platform?'':`<select id="filter-platform" aria-label="平台筛选">${option('','全部平台',f.platform)}${problemPlatformOptions().map(([k,v])=>option(k,v,f.platform)).join('')}</select>`}${ctx.contest?'':`<select id="filter-contest" aria-label="比赛筛选">${option('','全部比赛',f.contest)}${option('none','未关联比赛',f.contest)}${state.contests.filter(c=>!(ctx.platform||f.platform)||platformKey(c.platform)===platformKey(ctx.platform||f.platform)).map(c=>option(c.id,c.title,f.contest)).join('')}</select>`}<select id="filter-language" aria-label="代码语言筛选">${option('','全部语言',f.language)}${Object.entries(languages).map(([k,v])=>option(k,v,f.language)).join('')}</select>${localStudy?`<select id="filter-status" aria-label="补题状态筛选">${option('','全部状态',f.status)}${Object.entries(studyLabels).map(([k,v])=>option(k,v,f.status)).join('')}</select>`:''}</div>`;
+    return `<div class="filters"><label class="search-field"><span aria-hidden="true">${icon('search')}</span><input id="filter-query" aria-label="搜索题目" placeholder="搜索题目、编号或比赛…" value="${esc(f.q)}"></label>${ctx.platform?'':`<select id="filter-platform" aria-label="平台筛选">${option('','全部平台',f.platform)}${problemPlatformOptions().map(([k,v])=>option(k,v,f.platform)).join('')}</select>`}${ctx.contest?'':`<select id="filter-contest" aria-label="比赛筛选">${option('','全部比赛',f.contest)}${option('none','未关联比赛',f.contest)}${state.contests.map(c=>option(c.id,c.title,f.contest)).join('')}</select>`}<select id="filter-language" aria-label="代码语言筛选">${option('','全部语言',f.language)}${Object.entries(languages).map(([k,v])=>option(k,v,f.language)).join('')}</select>${localStudy?`<select id="filter-status" aria-label="补题状态筛选">${option('','全部状态',f.status)}${Object.entries(studyLabels).map(([k,v])=>option(k,v,f.status)).join('')}</select>`:''}</div>`;
   }
   function filteredProblems() {
     const f=state.filter, ctx=state.context, q=f.q.trim().toLocaleLowerCase();
@@ -885,7 +925,7 @@
   function contestDetail(id) {
     const c=state.contests.find(c=>c.id===id);
     if(!c){missing('这场比赛不存在或已经删除。');return;}
-    state.context={contest:id,platform:platformKey(c.platform)};state.filter={q:'',platform:'',contest:'',language:''};
+    state.context={contest:id};state.filter={q:'',platform:'',contest:'',language:''};
     main.innerHTML=`<a class="back-link" href="#contests" data-nav="contests">← 返回完整比赛</a>`+pageHeader(c.title, '在这里保存的题目，也会同步显示在全部题目中。',`<button class="btn" data-edit-contest="${esc(id)}">编辑比赛</button>${addProblemButton(id,c.platform)}`,`${platformLabel(c.platform)} / 比赛详情`)+
       `<div class="contest-info">${badge(c.platform)}<span>${state.problems.filter(p=>inContest(p,id)).length} 道题目</span><span>创建于 ${time(c.created_at)}</span>${external(c.url,'打开比赛 ↗')}<button class="text-link" data-delete-contest="${esc(id)}">删除比赛</button></div><div class="section-head"><h2>比赛题目</h2><span class="muted">同一题目，只保存一份代码</span></div>`+tableArea();updateTable();
   }
@@ -917,8 +957,8 @@
     } catch(e) { if(seq!==renderNumber||route!==state.route)return; main.innerHTML=pageHeader('暂时无法读取数据','请保留启动窗口运行，再尝试重新加载。')+`<div class="error-banner">${esc(e.message)}</div><button class="btn primary" data-retry>重新加载</button>`; }
   }
 
-  function additionalContests(platform, primary, selected){
-    const choices=state.contests.filter(c=>platformKey(c.platform)===platformKey(platform)&&c.id!==primary);
+  function additionalContests(primary, selected){
+    const choices=state.contests.filter(c=>c.id!==primary);
     if(!choices.length || !primary)return '';
     return `<details><summary>其他所属比赛（${selected.length}）</summary><div class="contest-choices">${choices.map(c=>`<label><input type="checkbox" name="additional_contest" value="${esc(c.id)}"${selected.includes(c.id)?' checked':''}> ${esc(c.title)}</label>`).join('')}</div></details>`;
   }
@@ -926,9 +966,9 @@
     const select=$('#editor-contest'),box=$('#contest-extra');
     if(!select||!box)return;
     const selected=[...box.querySelectorAll('input:checked')].map(input=>input.value).filter(id=>id!==select.value);
-    box.innerHTML=additionalContests($('#editor-platform').value,select.value,selected);
+    box.innerHTML=additionalContests(select.value,selected);
   }
-  function contestSelect(platform, selected) { const key=platformKey(platform); return option('','未关联比赛',selected||'')+state.contests.filter(c=>platformKey(c.platform)===key).map(c=>option(c.id,c.title,selected)).join(''); }
+  function contestSelect(selected) { return option('','未关联比赛',selected||'')+state.contests.map(c=>option(c.id,c.title,selected)).join(''); }
   function algorithmSelect(selected) { return option('','未关联算法',selected||'')+sortedAlgorithms(state.algorithms).map(a=>option(a.id,a.name,selected)).join(''); }
   function algorithmTagChips(ids){
     return ids.map(id=>{
@@ -1389,7 +1429,7 @@
     const back=state.editor.returnContext?.route||(p.contest_id?`contest/${p.contest_id}`:p.algorithm_id?`algorithm/${p.algorithm_id}`:'problems');
     const backLabel=state.editor.returnContext?.route==='home'?'返回首页':state.editor.returnContext?.route==='problems'?'返回全部题目':state.editor.returnContext?.route?.startsWith('platform/')?'返回平台题库':state.editor.returnContext?.route?.startsWith('contest/')?'返回比赛题目':state.editor.returnContext?.route?.startsWith('algorithm/')?'返回算法题目':p.contest_id?'返回所属比赛':p.algorithm_id?'返回所属算法':'返回全部题目';
     main.innerHTML=`<a class="back-link" href="#${esc(back)}" data-nav="${esc(back)}" data-return-problem-list>← ${backLabel}</a>`+pageHeader(p.id?'题目与代码':'添加一道题目',p.id?'修改会同步到所属比赛、所属算法与全部题目。':'可以直接保存，也可以关联到已有比赛或算法。',`<button class="btn primary" type="submit" form="problem-form" id="save-problem">保存${p.id?'修改':'题目'} <span aria-hidden="true">↵</span></button>`,p.id?'EDITOR / 代码工作台':'NEW PROBLEM / 新的积累')+
-      `<div id="editor-error" class="error-banner" role="alert"></div><form id="problem-form" class="editor-panel" autocomplete="off" novalidate><div class="form-grid">${platformInputHTML('editor-platform',p.platform)}<label class="field wide"><span>题目名称</span><input name="name" autocomplete="off" required maxlength="300" placeholder="给这道题一个熟悉的名字" value="${esc(p.name)}"></label><label class="field full"><span>题目链接</span><input name="url" type="text" autocomplete="off" required maxlength="2048" placeholder="粘贴任意题目页面链接，或先填写备注" value="${esc(p.url)}"></label><label class="field"><span>所属比赛 <small>可选</small></span><select name="contest_id" id="editor-contest">${contestSelect(p.platform,p.contest_id)}</select></label><div class="field full" id="contest-extra">${additionalContests(p.platform,p.contest_id,contestIds(p).slice(1))}</div>${studyFields(p)}</div><div class="editor-toolbar"><div class="editor-title"><span aria-hidden="true">{ }</span><strong>源代码</strong><select name="language" id="editor-language" aria-label="代码语言">${Object.entries(languages).map(([k,v])=>option(k,v,p.language)).join('')}</select></div><div class="actions">${editorShortcutHints()}<button type="button" class="btn small" data-copy-code>复制代码</button></div></div><div class="code-editor"><div class="gutter" aria-hidden="true"><div id="line-numbers"></div></div><div class="code-stage"><div class="code-selection-band" id="code-selection-band" aria-hidden="true"></div><pre aria-hidden="true" id="highlight-pre"><code id="highlight-code"></code></pre><textarea name="code" id="code-input" aria-label="代码编辑器" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea></div></div><div class="editor-status"><span id="save-state" class="save-state saved">${p.id?editorSavedLabel:'尚未保存'}</span><span id="cursor-status">第 1 行，第 1 列</span><span id="code-file-type">UTF-8 · ${esc(extensions[p.language]||'.txt')}</span></div></form><div class="below-editor"><span>${!localStudy?demoSaveNotice:p.id?`文件：${esc(p.code_path || '')} · 最近修改 ${time(p.updated_at)}`:'代码保存在设置中的数据目录下的 codes 文件夹中。'}</span><div class="actions">${p.id&&p.contest_id?'<button class="btn small" data-unlink-contest>取消比赛关联</button>':''}${!localStudy&&p.id&&p.algorithm_id?'<button class="btn small" data-unlink-algorithm>取消算法关联</button>':''}${p.id?'<button class="btn small danger" data-delete-problem>删除题目</button>':''}</div></div>`+cphTestPanel(p);
+      `<div id="editor-error" class="error-banner" role="alert"></div><form id="problem-form" class="editor-panel" autocomplete="off" novalidate><div class="form-grid">${platformInputHTML('editor-platform',p.platform)}<label class="field wide"><span>题目名称</span><input name="name" autocomplete="off" required maxlength="300" placeholder="给这道题一个熟悉的名字" value="${esc(p.name)}"></label><label class="field full"><span>题目链接</span><input name="url" type="text" autocomplete="off" required maxlength="2048" placeholder="粘贴任意题目页面链接，或先填写备注" value="${esc(p.url)}"></label><label class="field"><span>所属比赛 <small>可选</small></span><select name="contest_id" id="editor-contest">${contestSelect(p.contest_id)}</select></label><div class="field full" id="contest-extra">${additionalContests(p.contest_id,contestIds(p).slice(1))}</div>${studyFields(p)}</div><div class="editor-toolbar"><div class="editor-title"><span aria-hidden="true">{ }</span><strong>源代码</strong><select name="language" id="editor-language" aria-label="代码语言">${Object.entries(languages).map(([k,v])=>option(k,v,p.language)).join('')}</select></div><div class="actions">${editorShortcutHints()}<button type="button" class="btn small" data-copy-code>复制代码</button></div></div><div class="code-editor"><div class="gutter" aria-hidden="true"><div id="line-numbers"></div></div><div class="code-stage"><div class="code-selection-band" id="code-selection-band" aria-hidden="true"></div><pre aria-hidden="true" id="highlight-pre"><code id="highlight-code"></code></pre><textarea name="code" id="code-input" aria-label="代码编辑器" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea></div></div><div class="editor-status"><span id="save-state" class="save-state saved">${p.id?editorSavedLabel:'尚未保存'}</span><span id="cursor-status">第 1 行，第 1 列</span><span id="code-file-type">UTF-8 · ${esc(extensions[p.language]||'.txt')}</span></div></form><div class="below-editor"><span>${!localStudy?demoSaveNotice:p.id?`文件：${esc(p.code_path || '')} · 最近修改 ${time(p.updated_at)}`:'代码保存在设置中的数据目录下的 codes 文件夹中。'}</span><div class="actions">${p.id&&p.contest_id?'<button class="btn small" data-unlink-contest>取消比赛关联</button>':''}${!localStudy&&p.id&&p.algorithm_id?'<button class="btn small" data-unlink-algorithm>取消算法关联</button>':''}${p.id?'<button class="btn small danger" data-delete-problem>删除题目</button>':''}</div></div>`+cphTestPanel(p);
     bindPlatformPicker(main);
     $('#code-input').value=p.code||'';
     bindSolutions(p);
@@ -2440,7 +2480,7 @@ return `<form id="compiler-settings-form" novalidate><div class="settings-sectio
     else if(e.target.id==='algorithm-search')updateAlgorithms();
     else if(e.target.id==='cph-input'||e.target.id==='cph-expected-output'){commitCphFields();updateCphTestsState();updateSaveState();updateCphResultFreshness();}
     else if(e.target.id==='code-input'){highlightCode();updateCursor();updateCphResultFreshness();}
-    else if(e.target.id==='editor-platform'){$('#editor-contest').innerHTML=contestSelect(e.target.value,$('#editor-contest').value);refreshContestChoices();updateSaveState();}
+    else if(e.target.id==='editor-platform'){updateSaveState();}
     else if(e.target.id==='cph-time-limit'){state.cph.timeLimit=Math.max(50,Math.min(30000,Number(e.target.value)||3000));updateSaveState();}
     else if(e.target.closest('#problem-form'))updateSaveState();
     else if(e.target.closest('#snippet-form'))updateSaveState();
@@ -2451,13 +2491,13 @@ return `<form id="compiler-settings-form" novalidate><div class="settings-sectio
     if(e.target.id==='study-contest'){state.studyContest=e.target.value;updateStudyQueue();return;}
     if(e.target.id.startsWith('filter-')&&e.target.id!=='filter-query'){
       const key=e.target.id.replace('filter-','');state.filter[key]=e.target.value;
-      if(key==='platform') {state.filter.contest='';const sel=$('#filter-contest');if(sel)sel.innerHTML=option('','全部比赛','')+option('none','未关联比赛','')+state.contests.filter(c=>!state.filter.platform||platformKey(c.platform)===platformKey(state.filter.platform)).map(c=>option(c.id,c.title,'')).join('');}updateTable();
+      updateTable();
     }else if(e.target.id==='contest-platform')updateContests();
     else if(e.target.id==='algorithm-category')updateAlgorithms();
     else if(e.target.id==='contest-form-platform'){e.target.value=canonicalPlatformValue(e.target.value);clearFieldError(e.target);}
     else if(e.target.id==='editor-contest'){refreshContestChoices();updateSaveState();}
     else if(e.target.name==='additional_contest'){const box=$('#contest-extra');box.querySelector('summary').textContent=`其他所属比赛（${box.querySelectorAll('input:checked').length}）`;updateSaveState();}
-    else if(e.target.id==='editor-platform'){e.target.value=canonicalPlatformValue(e.target.value);$('#editor-contest').innerHTML=contestSelect(e.target.value,$('#editor-contest').value);refreshContestChoices();updateSaveState();}
+    else if(e.target.id==='editor-platform'){e.target.value=canonicalPlatformValue(e.target.value);updateSaveState();}
     else if(localStudy&&e.target.id==='editor-algorithm')changeAlgorithmTag(e.target.value);
     else if(e.target.id==='editor-language'){highlightCode();$('#code-file-type').textContent=`UTF-8 · ${extensions[e.target.value]||'.txt'}`;}
     else if(e.target.closest('#problem-form'))updateSaveState();

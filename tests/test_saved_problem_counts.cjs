@@ -14,6 +14,18 @@ test('actual save helper adds to empty state and renders counts',()=>{
   const state={problems:[],contests:[],algorithms:[]},helper=actualHelper(state);
   helper.save({id:'first'});assert.equal(state.problems.length,1);assert.equal(helper.renders(),1);
 });
+test('legacy duplicates get distinct badges by creation time across list reordering and later saves',()=>{
+  const state={problems:[],contests:[],algorithms:[]},helper=actualHelper(state);
+  const old={id:'old',name:'同名',url:'https://example.org/a',created_at:'2026-10-01',copy_number:1};
+  const newer={...old,id:'newer',url:'https://example.org/b',created_at:'2026-10-02'};
+  helper.save(newer);helper.save(old);
+  assert.deepEqual([state.copyNumbers.get('old'),state.copyNumbers.get('newer')],[1,2]);
+  state.problems.reverse();
+  helper.save({...newer,id:'third',name:'另一个名字',created_at:'2026-10-03',copy_number:2});
+  assert.deepEqual(['old','newer','third'].map(id=>state.copyNumbers.get(id)),[1,2,3]);
+  helper.save({...old,name:'独立题'});
+  assert.equal(state.copyNumbers.has('old'),false);
+});
 test('a shared problem counts once per tag and explicit removal clears legacy primary membership',()=>{
   const state={problems:[{id:'old',algorithm_id:'a'}],contests:[],algorithms:[{id:'a'},{id:'b'}]},helper=actualHelper(state);
   helper.save({id:'new',algorithm_id:'a',algorithm_ids:['a','b','b']});

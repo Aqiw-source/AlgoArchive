@@ -128,7 +128,7 @@ async function main(){
     assert.equal(await page.locator('#study-contest').inputValue(),contest.id,'home queue filter is restored');
     await page.waitForFunction(id=>document.activeElement?.dataset?.openProblem===id,nextId);
     assert.equal(await page.locator('#study-queue-items [data-open-problem]').first().getAttribute('data-open-problem'),nextId,'completion advances focus to the next matching pending problem');
-    const other=(await send('/api/contests',{title:'Second training contest',platform:'Codeforces',url:'https://example.org/second'})).contest;
+    const other=(await send('/api/contests',{title:'Second training contest',platform:'AtCoder',url:'https://example.org/second'})).contest;
     await go('problem/'+problems[0].id);
     await page.locator('#contest-extra summary').click();
     await page.locator(`input[name="additional_contest"][value="${other.id}"]`).check();

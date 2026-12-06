@@ -116,15 +116,13 @@
         let ids = p.contest_ids;
         if(ids === undefined) ids = p.contest_id === undefined ? previous : [p.contest_id,...previous.slice(1).filter(id=>id!==p.contest_id)].filter(Boolean);
         if(!Array.isArray(ids) || ids.some(id=>typeof id!=='string'||!id) || new Set(ids).size!==ids.length) fail('所属比赛列表无效');
-        ids.forEach(id=>{if(platformKey(find(data.contests,id).platform)!==platformKey(p.platform||old?.platform||find(data.contests,id).platform))fail('题目平台必须与比赛一致。');});
+        ids.forEach(id=>find(data.contests,id));
         p.contest_ids=[...previous.filter(id=>ids.includes(id)),...ids.filter(id=>!previous.includes(id))];
         p.contest_id=p.contest_ids[0]||null;
         p.contest_orders=Object.fromEntries(ids.map(id=>[id,previous.includes(id)?orderIn(old,id):nextContestOrder(id)]));
       }
-      if (p.contest_id) {
-        const c = find(data.contests, p.contest_id);
-        if (p.platform && p.platform !== c.platform) fail("题目平台必须与比赛一致。");
-        p.platform = c.platform;
+      if (!old && p.contest_id && p.platform === undefined) {
+        p.platform = find(data.contests, p.contest_id).platform;
       }
       if (p.algorithm_id) find(data.algorithms, p.algorithm_id);
       const key = kind === "contest" || kind === "snippet" ? "title" : "name";

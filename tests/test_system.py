@@ -561,13 +561,13 @@ class SystemTests(unittest.TestCase):
         )
         self.assertEqual(spaced_note["url"], "example.com 稍后补充")
 
-    def test_contest_platform_must_match_problem(self):
+    def test_acwing_problem_can_join_atcoder_training_contest(self):
         contest = self.contest(platform="atcoder")
-        valid = {"platform": "codeforces", "number": "A", "name": "", "url": "https://codeforces.com/contest/2000/problem/A",
+        valid = {"platform": "AcWing", "number": "A", "name": "", "url": "https://www.acwing.com/problem/content/244/",
                  "language": "cpp", "code": "int main() {}", "contest_id": contest["id"]}
-        self.request("POST", "/api/problems", valid, expected=(400, 422))
-        self.assertEqual(self.request("GET", "/api/state")["problems"], [])
-        self.assertEqual(self.source_files(), [])
+        problem = self.request("POST", "/api/problems", valid, expected=201)["problem"]
+        self.assertEqual(problem["platform"], "AcWing")
+        self.assertEqual(problem["contest_ids"], [contest["id"]])
 
     def test_language_change_replaces_extension_without_copy(self):
         problem = self.problem()
@@ -591,15 +591,17 @@ class SystemTests(unittest.TestCase):
         self.assertEqual(state["problems"][0]["id"], problem["id"])
         self.assertEqual(len(self.source_files()), 1)
 
-    def test_duplicate_update_keeps_both_original_codes(self):
+    def test_edit_existing_problem_to_shared_url_only_updates_target(self):
         first = self.problem(code="first code")
         second = self.problem(number="B", url="https://codeforces.com/contest/2000/problem/B", code="second code")
         result = self.request("PUT", "/api/problems/" + second["id"], {
-            **second, "url": first["url"], "code": "overwrite",
-        }, expected=409)
-        self.assertEqual(result.get("existing_id"), first["id"])
-        self.assertEqual(self.request("GET", "/api/problems/" + first["id"])["problem"]["code"], "first code")
-        self.assertEqual(self.request("GET", "/api/problems/" + second["id"])["problem"]["code"], "second code")
+            **second, "url": first["url"], "code": "edited second code",
+        })["problem"]
+        self.assertEqual(result["id"], second["id"])
+        self.assertEqual(result["url"], first["url"])
+        untouched = self.request("GET", "/api/problems/" + first["id"])["problem"]
+        self.assertEqual((untouched["code"], untouched["version"]), ("first code", first["version"]))
+        self.assertEqual(self.request("GET", "/api/problems/" + second["id"])["problem"]["code"], "edited second code")
         self.assertEqual(len(self.source_files()), 2)
 
     def test_stale_problem_update_and_delete_cannot_lose_code(self):

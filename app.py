@@ -932,6 +932,14 @@ class DataDirectoryLock:
             self.stream.close()
 
 
+_PROBLEM_LANGUAGE_CHECK = "CHECK(language IN ('cpp','python','java','other'))"
+
+
+def _has_problem_language_check(schema):
+    # SQLite preserves the table builder's whitespace in sqlite_master.
+    return _PROBLEM_LANGUAGE_CHECK.replace(' ', '') in re.sub(r'\s+', '', schema)
+
+
 def database_needs_upgrade(database):
     database = Path(database)
     if not database.is_file():
@@ -951,7 +959,7 @@ def database_needs_upgrade(database):
                 "SELECT sql FROM sqlite_master "
                 "WHERE type='table' AND name='contests'"
             ).fetchone()
-            if problem and "CHECK(platform IN" in (problem[0] or ""):
+            if problem and (not _has_problem_language_check(problem[0]) or "CHECK(platform IN" in problem[0]):
                 return True
             if contest and "CHECK(platform IN" in (contest[0] or ""):
                 return True
@@ -1005,7 +1013,18 @@ class Repository:
         if state["state"] == "valid" and database_needs_upgrade(
             self.data_dir / "archive.sqlite3"
         ):
-            self._backup_before_schema_upgrade()
+            try:
+                self._backup_before_schema_upgrade()
+                with closing(_sqlite_readonly_connection(self.data_dir / 'archive.sqlite3')) as check:
+                    invalid = check.execute("SELECT id FROM problems WHERE language IS NULL OR language NOT IN "
+                                            "('cpp','python','java','other') LIMIT 1").fetchone()
+                    if invalid:
+                        raise AppError(f'题目 {invalid[0]} 的代码语言无效。已备份原题库，请修正语言后重新打开。',
+                                       409, 'invalid_legacy_language')
+            except Exception:
+                if self.process_lock:
+                    self.process_lock.close()
+                raise
         (self.data_dir / "codes").mkdir(exist_ok=True)
         self.avatar_dir = self.data_dir / "avatar"
         self.avatar_dir.mkdir(exist_ok=True)
@@ -1196,7 +1215,7 @@ class Repository:
             if int(schema_version) < 15:
                 self.db.execute("""INSERT OR IGNORE INTO problem_contests SELECT id,contest_id,0,contest_order
                     FROM problems WHERE contest_id IS NOT NULL""")
-        self._enable_independent_copies()
+        self._upgrade_problem_constraints()
         self._initialize_problem_study(schema_version)
         self.db.executescript("""
             CREATE INDEX IF NOT EXISTS problems_contest ON problems(contest_id);
@@ -1219,32 +1238,36 @@ class Repository:
         with self.db:
             self._sync_platform_orders(initialize=True)
 
-    def _enable_independent_copies(self):
+    def _upgrade_problem_constraints(self):
         schema = self.db.execute("SELECT sql FROM sqlite_master WHERE name='problems'").fetchone()[0]
-        if 'copy_number' in {col[1] for col in self.db.execute('PRAGMA table_info(problems)')}:
-            return
-        # SQLite requires rebuilding the parent table to remove its URL uniqueness constraint.
-        import re
+        has_copy_number = any(col[1] == 'copy_number' for col in self.db.execute('PRAGMA table_info(problems)'))
+        needs_language = not _has_problem_language_check(schema)
         schema, removed = re.subn(r',\s*UNIQUE\s*\(\s*platform\s*,\s*normalized_url\s*\)', '', schema, flags=re.I)
-        if removed == 0 and not any(idx[2] and [c[2] for c in self.db.execute('SELECT * FROM pragma_index_info(?)', (idx[1],))] == ['platform','normalized_url'] for idx in self.db.execute('PRAGMA index_list(problems)')):
-            with self.db:
-                self.db.execute('ALTER TABLE problems ADD COLUMN copy_number INTEGER NOT NULL DEFAULT 1')
-                self.db.execute('CREATE INDEX IF NOT EXISTS problems_url ON problems(normalized_url)')
-                self.db.execute('CREATE INDEX IF NOT EXISTS problems_name ON problems(name COLLATE NOCASE)')
+        if has_copy_number and not needs_language and not removed:
             return
-        if removed != 1:
-            raise AppError('题库结构不符合预期，未更改原题库', 500)
+        if not removed:
+            for index in self.db.execute('PRAGMA index_list(problems)'):
+                if index[2] and [c[2] for c in self.db.execute('SELECT * FROM pragma_index_info(?)', (index[1],))] == ['platform','normalized_url']:
+                    raise AppError('题库链接索引结构不符合预期，迁移已停止', 500)
         start = schema.index('(')
+        definition = schema[start:].rstrip()
+        if needs_language:
+            definition = definition[:-1] + ', ' + _PROBLEM_LANGUAGE_CHECK + ')'
+        dependents = self.db.execute("SELECT sql FROM sqlite_master WHERE tbl_name='problems' "
+                                     "AND type IN ('index','trigger') AND sql IS NOT NULL ORDER BY type").fetchall()
         self.db.commit()
         self.db.execute('PRAGMA foreign_keys=OFF')
         try:
             with self.db:
                 self.db.execute('BEGIN')
-                self.db.execute('CREATE TABLE problems_next ' + schema[start:])
+                self.db.execute('CREATE TABLE problems_next ' + definition)
                 self.db.execute('INSERT INTO problems_next SELECT * FROM problems')
                 self.db.execute('DROP TABLE problems')
                 self.db.execute('ALTER TABLE problems_next RENAME TO problems')
-                self.db.execute('ALTER TABLE problems ADD COLUMN copy_number INTEGER NOT NULL DEFAULT 1')
+                if not has_copy_number:
+                    self.db.execute('ALTER TABLE problems ADD COLUMN copy_number INTEGER NOT NULL DEFAULT 1')
+                for (sql,) in dependents:
+                    self.db.execute(sql)
                 self.db.execute('CREATE INDEX IF NOT EXISTS problems_url ON problems(normalized_url)')
                 self.db.execute('CREATE INDEX IF NOT EXISTS problems_name ON problems(name COLLATE NOCASE)')
                 if self.db.execute('PRAGMA foreign_key_check').fetchone():
@@ -2455,9 +2478,7 @@ class Repository:
             raise AppError('所属比赛必须是不重复的比赛 ID 列表')
         contest_id = contest_ids[0] if contest_ids else None
         for member in contest_ids:
-            contest = self._row("contests", member)
-            if platform_identity(contest["platform"]) != platform_identity(platform):
-                raise AppError("题目与所属比赛必须来自同一平台")
+            self._row("contests", member)
         if "algorithm_ids" in payload:
             ids = payload["algorithm_ids"]
         else:
@@ -2778,11 +2799,6 @@ class Repository:
             self._guard_code_lock(old, payload)
             values, encoded = self._validate_problem(self._problem_edit_payload(old, payload))
             tests = self._validated_tests(payload) if "tests" in payload else None
-            if (values['platform'], values['normalized_url']) != (old['platform'], old['normalized_url']):
-                conflict = self.db.execute('SELECT id FROM problems WHERE platform=? AND normalized_url=? AND id<>?',
-                    (values['platform'], values['normalized_url'], identifier)).fetchone()
-                if conflict:
-                    raise AppError('该链接已用于另一条题目。', 409, 'duplicate_problem', existing_id=conflict[0])
             contest_order = (
                 old["contest_order"]
                 if values["contest_id"] == old["contest_id"]
