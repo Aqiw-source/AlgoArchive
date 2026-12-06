@@ -5237,9 +5237,14 @@ td {
   text-align: center;
 }
 
-.relation-badge.contest-relation {
-  color: #47558c;
-  background: #eef1fa;
+.relation-badge.contest-relation, .relation-badge.contest-neutral {
+  color: #57595d;
+  background: #f0f0f1;
+}
+
+.relation-badge.contest-colored {
+  color: hsl(var(--contest-hue) 58% 28%);
+  background: hsl(var(--contest-hue) 76% 94%);
 }
 
 .platform-badge.unspecified, .platform-badge.custom {

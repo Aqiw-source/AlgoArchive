@@ -412,6 +412,8 @@
     if(generation!==stateGeneration)return false;
     state.contests=data.contests||[];state.problems=data.problems||[];state.algorithms=data.algorithms||[];state.stats=data.stats||null;
     if(localStudy)window.problemDraftRecovery?.reconcile(data.problems);
+    state.contestPlatforms=new Map(state.contests.map(contest=>[contest.id,platformKey(contest.platform)]));
+    state.contestHues=contestColors(state.contestPlatforms.values());
     state.algorithmsById=new Map(state.algorithms.map(a=>[a.id,a]));
     state.platformProblemOrders=data.platform_problem_orders||{};
     state.problemOrderVersion=Number(data.problem_order_version)||1;
@@ -578,10 +580,29 @@
     const href=safeURL(p.url),unavailable=href==='#'?' data-problem-origin-unavailable="true"':'';
     return `<button type="button" class="text-link action-edit" data-open-problem="${esc(p.id)}">${icon('edit')}<span>编辑</span></button><a class="text-link action-origin" href="${href}" target="_blank" rel="noopener noreferrer"${unavailable}>${icon('external')}<span>原题</span></a>${link?`<button type="button" class="text-link action-copy" data-copy-problem-link="${esc(p.id)}">${icon('copy')}<span>复制链接</span></button>`:''}`;
   }
+  const missingPlatforms=new Set(['','无','无平台','未指定','未指定平台']);
+  function contestColors(platforms){
+    const colors=new Map(Object.entries({codeforces:28, atcoder:220, acwing:151, luogu:268, niuke:83,
+      lanqiao:195, hdu:238, matiji:8, leetcode:47, poj:325}));
+    const used=new Set(colors.values());
+    for(const platform of [...new Set(platforms)].sort()){
+      if(colors.has(platform) || missingPlatforms.has(platform))continue;
+      let hash=0;
+      for(const ch of platform)hash=(Math.imul(hash,31)+ch.codePointAt(0))>>>0;
+      let hue=(hash%36000)/100;
+      while(used.has(hue))hue+=0.01;
+      colors.set(platform,hue);
+      used.add(hue);
+    }
+    return colors;
+  }
   function contestRelation(p) {
-    if(!p.contest_id)return `<span class="relation-badge is-empty">${icon('trophy')}<span>未关联比赛</span></span>`;
+    if(!p.contest_id)return `<span class="relation-badge contest-neutral is-empty">${icon('trophy')}<span>未关联比赛</span></span>`;
+    const platform=state.contestPlatforms.get(p.contest_id) || '';
+    const hue=state.contestHues.get(platform);
+    const color=hue === undefined ? '' : ` style="--contest-hue:${hue}"`;
     const title=p.contest_title||'查看比赛';
-    return `<button class="relation-badge contest-relation" data-open-contest="${esc(p.contest_id)}" title="${esc(title)}">${icon('trophy')}<span>${esc(title)}</span></button>`;
+    return `<button class="relation-badge contest-relation${hue === undefined ? '' : ' contest-colored'}"${color} data-open-contest="${esc(p.contest_id)}" title="${esc(title)}">${icon('trophy')}<span>${esc(title)}</span></button>`;
   }
   function algorithmRelation(p) {
     const ids=problemAlgorithmIds(p);
