@@ -48,7 +48,11 @@
   }
 }
 
+.compact-platform { display: none; }
+
 @media (max-width: 480px) {
+  .problem-table .compact-platform { display: block; margin-top: 5px; }
+  .compact-platform .platform-badge { width: fit-content; max-width: 100%; }
   .problem-table .problem-col-platform {
     display: none;
   }

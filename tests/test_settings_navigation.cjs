@@ -79,7 +79,7 @@ function startDemoServer(directory) {
     assert.equal(new URL(page.url()).hash, '#settings/about?focus=shortcuts');
     assert.equal(await page.locator('[data-settings-tab="about"]').getAttribute('class').then(value => value.includes('active')), true);
     await page.locator('[data-settings-anchor="shortcuts"]').waitFor();
-    await pause(150);
+    await page.waitForFunction(() => document.activeElement?.dataset.settingsAnchor === 'shortcuts');
     const focusedElement = await page.evaluate(() => ({ tag: document.activeElement?.tagName, id: document.activeElement?.id, anchor: document.activeElement?.getAttribute('data-settings-anchor'), modal: document.querySelector('#modal').open }));
     assert.equal(focusedElement.anchor, 'shortcuts', `shortcut section receives keyboard focus: ${JSON.stringify(focusedElement)}`);
     assert.equal(await page.locator('[data-settings-anchor="shortcuts"]').evaluate(element => element.classList.contains('settings-focus-highlight')), true, 'the destination is visibly highlighted');

@@ -45,11 +45,11 @@ from cph_runner import (
 )
 
 
-APP_VERSION = "2.7.1"
+APP_VERSION = "2.7.2"
 CARD_COLORS = ("blue", "cyan", "green", "amber", "rose", "violet")
 SIDEBAR_ART_IMAGES = ("debug", "thinking", "celebration")
 ROOT = Path(__file__).resolve().parent
-DATABASE_SCHEMA_VERSION = 13
+DATABASE_SCHEMA_VERSION = 14
 SUPPORTED_DATABASE_VERSIONS = set(range(1, DATABASE_SCHEMA_VERSION + 1))
 PROBLEM_PLATFORM_ALIASES = {
     "codeforces": "Codeforces",
@@ -379,14 +379,6 @@ def inspect_data_directory(path):
                     "path": str(path),
                     "schema_version": schema_version,
                 }
-            if schema_version >= 12 and not db.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='problem_links'"
-            ).fetchone():
-                return {"state": "incomplete", "path": str(path)}
-            if schema_version >= 13 and "platform" not in {
-                item[1] for item in db.execute("PRAGMA table_info(problem_links)")
-            }:
-                return {"state": "incomplete", "path": str(path)}
             pending = set()
             if db.execute(
                 "SELECT 1 FROM sqlite_master "
@@ -1195,7 +1187,6 @@ class Repository:
         if int(schema_version) < 10 or contest_problem_order_added:
             self._initialize_contest_problem_orders()
         self._initialize_problem_study(schema_version)
-        self._initialize_problem_links()
         self.db.executescript("""
             CREATE INDEX IF NOT EXISTS problems_contest ON problems(contest_id);
             CREATE INDEX IF NOT EXISTS problems_contest_order
@@ -1223,6 +1214,10 @@ class Repository:
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='problem_algorithms'"
         ).fetchone()
         if int(schema_version) >= 11 and has_tags and {"study_status", "mistake_note"} <= columns:
+            if int(schema_version) < DATABASE_SCHEMA_VERSION:
+                with self.db:
+                    self.db.execute("UPDATE settings SET value=? WHERE key='schema_version'",
+                                    (str(DATABASE_SCHEMA_VERSION),))
             return
         with self.db:
             self.db.execute("BEGIN")
@@ -1246,106 +1241,7 @@ class Repository:
                 INSERT OR IGNORE INTO problem_algorithms(problem_id,algorithm_id,tag_order,problem_order)
                 SELECT id,algorithm_id,0,algorithm_order FROM problems WHERE algorithm_id IS NOT NULL""")
             self.db.execute("UPDATE settings SET value=? WHERE key='schema_version'",
-                            ("11",))
-
-    def _initialize_problem_links(self):
-        with self.db:
-            self.db.execute("""
-                CREATE TABLE IF NOT EXISTS problem_links (
-                    id TEXT PRIMARY KEY,
-                    name TEXT NOT NULL,
-                    url TEXT NOT NULL,
-                    platform TEXT NOT NULL DEFAULT '',
-                    sort_order INTEGER NOT NULL,
-                    version INTEGER NOT NULL DEFAULT 1
-                )""")
-            columns = {row["name"] for row in self.db.execute("PRAGMA table_info(problem_links)")}
-            if "platform" not in columns:
-                self.db.execute("ALTER TABLE problem_links ADD COLUMN platform TEXT NOT NULL DEFAULT ''")
-            self.db.execute(
-                "INSERT OR IGNORE INTO settings VALUES ('problem_link_order_version', '1')"
-            )
-            self.db.execute(
-                "UPDATE settings SET value=? WHERE key='schema_version'",
-                (str(DATABASE_SCHEMA_VERSION),),
-            )
-
-    @staticmethod
-    def _problem_link_fields(payload):
-        name = text_value(payload.get("name"), "题目名称", 300, True)
-        url = text_value(payload.get("url"), "原题链接", 2048, True)
-        # Retain the user's complete URL, including query and fragment.
-        platform = None
-        if "platform" in payload:
-            platform = text_value(payload["platform"], "所属平台", 100)
-            platform = editable_platform_value(platform) if platform else ""
-        return name, url, platform
-
-    def list_problem_links(self):
-        with self.lock:
-            self._ready()
-            return {
-                "links": [dict(row) for row in self.db.execute(
-                    "SELECT * FROM problem_links ORDER BY sort_order,id"
-                )],
-                "order_version": int(self.db.execute(
-                    "SELECT value FROM settings WHERE key='problem_link_order_version'"
-                ).fetchone()[0]),
-            }
-
-    def _bump_problem_link_order(self):
-        self.db.execute(
-            "UPDATE settings SET value=CAST(value AS INTEGER)+1 "
-            "WHERE key='problem_link_order_version'"
-        )
-
-    def create_problem_link(self, payload):
-        name, url, platform = self._problem_link_fields(payload)
-        with self.lock:
-            self._ready()
-            identifier = uuid.uuid4().hex
-            with self.db:
-                order = self.db.execute(
-                    "SELECT COALESCE(MAX(sort_order),-1)+1 FROM problem_links"
-                ).fetchone()[0]
-                self.db.execute(
-                    "INSERT INTO problem_links(id,name,url,platform,sort_order) VALUES (?,?,?,?,?)",
-                    (identifier, name, url, platform or "", order),
-                )
-                self._bump_problem_link_order()
-            return self._row("problem_links", identifier)
-
-    def update_problem_link(self, identifier, payload):
-        name, url, platform = self._problem_link_fields(payload)
-        with self.lock:
-            self._ready()
-            row = self._row("problem_links", identifier)
-            self._version(row, payload)
-            with self.db:
-                self.db.execute(
-                    "UPDATE problem_links SET name=?,url=?,platform=?,version=version+1 WHERE id=?",
-                    (name, url, row["platform"] if platform is None else platform, identifier),
-                )
-            return self._row("problem_links", identifier)
-
-    def delete_problem_link(self, identifier, payload):
-        with self.lock:
-            self._ready()
-            row = self._row("problem_links", identifier)
-            self._version(row, payload)
-            if payload.get("confirmed") is not True:
-                raise AppError("请确认删除这条题目收藏", 400, "confirmation_required")
-            with self.db:
-                self.db.execute("DELETE FROM problem_links WHERE id=?", (identifier,))
-                self._bump_problem_link_order()
-            return {"ok": True}
-
-    def reorder_problem_links(self, payload):
-        with self.lock:
-            self._ready()
-            return self._reorder_entities(
-                "problem_links", "problem_link_order_version", payload, "题目收藏"
-            )
+                            (str(DATABASE_SCHEMA_VERSION),))
 
     def _platform_orders(self):
         orders = {key: {"version": 1, "problem_ids": []} for key in
@@ -1732,10 +1628,6 @@ class Repository:
             current_backup = self.create_backup()
             with self.lock:
                 previous_platform_orders = self._platform_orders()
-                previous_link_order = self.list_problem_links()["order_version"]
-                previous_link_version = self.db.execute(
-                    "SELECT COALESCE(MAX(version),0) FROM problem_links"
-                ).fetchone()[0]
                 with closing(sqlite3.connect(str(rollback_database))) as rollback:
                     self.db.backup(rollback)
                     rollback.commit()
@@ -1758,18 +1650,6 @@ class Repository:
                     # browser versions, including deleted/custom platforms.
                     restored_platform_orders = self._platform_orders()
                     with self.db:
-                        restored_link_order = self.list_problem_links()["order_version"]
-                        self.db.execute(
-                            "UPDATE settings SET value=? WHERE key='problem_link_order_version'",
-                            (str(max(previous_link_order, restored_link_order) + 1),),
-                        )
-                        restored_link_version = self.db.execute(
-                            "SELECT COALESCE(MAX(version),0) FROM problem_links"
-                        ).fetchone()[0]
-                        self.db.execute(
-                            "UPDATE problem_links SET version=?",
-                            (max(previous_link_version, restored_link_version) + 1,),
-                        )
                         for key in previous_platform_orders.keys() | restored_platform_orders.keys():
                             previous = previous_platform_orders.get(key, {"version": 1})
                             restored = restored_platform_orders.get(key, {"version": 1, "problem_ids": []})
@@ -2913,7 +2793,7 @@ class Repository:
             return self._contest(identifier)
 
     def _reorder_entities(self, table, order_setting, payload, label):
-        if table not in {"contests", "algorithms", "problem_links"}:
+        if table not in {"contests", "algorithms"}:
             raise ValueError("unsupported ordered table")
         current_version = int(
             self.db.execute(
@@ -2921,7 +2801,7 @@ class Repository:
                 (order_setting,),
             ).fetchone()[0]
         )
-        if type(payload.get("version")) is not int or payload["version"] != current_version:
+        if payload.get("version") != current_version:
             raise AppError(
                 f"{label}列表已发生变化，请刷新页面后重新调整顺序。",
                 409,
@@ -3921,8 +3801,6 @@ class RequestHandler(BaseHTTPRequestHandler):
                         "backups": repo.list_backups(),
                     }
                 )
-            if path == "/api/problem-links":
-                return self._json(repo.list_problem_links())
             if path == "/api/profile/avatar":
                 data, content_type = repo.read_avatar()
                 self._headers(200, content_type, len(data))
@@ -4081,16 +3959,6 @@ class RequestHandler(BaseHTTPRequestHandler):
             return self._json({"contest": repo.create_contest(body)}, 201)
         if self.command == "POST" and path == "/api/problems":
             return self._json({"problem": repo.create_problem(body)}, 201)
-        if self.command == "POST" and path == "/api/problem-links":
-            return self._json({"link": repo.create_problem_link(body)}, 201)
-        if self.command == "PUT" and path == "/api/problem-links/order":
-            return self._json(repo.reorder_problem_links(body))
-        match = re.fullmatch(r"/api/problem-links/([a-f0-9]{32})", path)
-        if match:
-            if self.command == "PUT":
-                return self._json({"link": repo.update_problem_link(match[1], body)})
-            if self.command == "DELETE":
-                return self._json(repo.delete_problem_link(match[1], body))
         if self.command == "POST" and path == "/api/problems/import/preview":
             return self._json(repo.preview_problem_import(body))
         if self.command == "POST" and path == "/api/problems/import":

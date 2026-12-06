@@ -504,28 +504,3 @@ body:has(#modal[open]) .workspace-nav { overflow: hidden; }
 .solution-tab:focus-visible, .solution-tools button:focus-visible { outline: 2px solid #4969a5; outline-offset: -3px; }
 .solution-tabs + [data-preview-source] { margin-top: 10px; }
 .solution-tools [hidden], .preview-actions[hidden] { display: none; }
-
-.problem-links-panel { container: problem-links / inline-size; }
-.problem-links-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
-.problem-links-table th, .problem-links-table td { padding: 15px 18px; text-align: left; border-bottom: 1px solid var(--line, #e5e7eb); vertical-align: middle; }
-.problem-links-table th { color: #64748b; font-size: 12px; font-weight: 500; background: #fafbfc; }
-.problem-links-table th:nth-child(2) { width: 180px; }
-.problem-links-table th:last-child { width: 300px; }
-.problem-links-table .problem-title { min-width: 0; }
-.problem-links-table a { overflow-wrap: anywhere; }
-.problem-links-table .problem-title > a { white-space: normal; }
-.problem-links-table .platform-badge { width: fit-content; max-width: 100%; min-height: 28px; padding: 3px 10px 3px 5px; gap: 6px; border-radius: 999px; }
-.problem-links-table .platform-mark { flex-shrink: 0; }
-#problem-link-form .platform-field { grid-column: 1 / -1; }
-.problem-links-table .table-actions { flex-wrap: wrap; }
-.problem-links-panel .search-field { flex: 1; max-width: 580px; }
-.problem-links-table .drag-handle { flex-shrink: 0; }
-.problem-links-table .link-title-note { cursor: default; }
-.problem-links-table .link-unavailable { color: #8992a5; cursor: default; opacity: .8; }
-@container problem-links (max-width: 760px) {
-  .problem-links-table, .problem-links-table tbody { display: block; }
-  .problem-links-table thead { display: none; }
-  .problem-links-table tr { display: grid; padding: 12px; border-bottom: 1px solid #e5e7eb; gap: 8px; }
-  .problem-links-table td { display: block; width: auto; padding: 0; border: 0; }
-  .problem-links-table .table-actions { justify-content: flex-start; gap: 14px; }
-}

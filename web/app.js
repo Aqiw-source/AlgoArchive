@@ -66,7 +66,6 @@
   ];
   const defaultSidebarArt = () => ({image:'celebration',hidden:false});
   const state = {contests: [], problems: [], algorithms: [], stats: null, profile: {name: '', avatar: ''}, route: '', editor: null, filter: {q: '', platform: '', contest: '', language: ''}, context: {}, busy: false, problemOrderVersion: 1, contestOrderVersion: 1, algorithmOrderVersion: 1, settings: null, backups: [], cph: {active: 0, results: {}, testedSignature: '', running: false, runId: ''}};
-  let problemLinks=[], problemLinkOrderVersion=1, problemLinkQuery='';
   state.sidebarArt=defaultSidebarArt();
   let stateGeneration=0;
   let sidebarArtKnown=false, sidebarArtPreferenceError='', sidebarArtImageError='', sidebarArtImageGeneration=0, sidebarArtRequested='';
@@ -110,19 +109,20 @@
   const safeURL = v => { const href=copyableURL(v); return href ? esc(href) : '#'; };
   const platformLogoFiles = {codeforces:'codeforces.png',atcoder:'atcoder.png',acwing:'acwing.png',luogu:'luogu.png',niuke:'niuke.png',lanqiao:'lanqiao.png',hdu:'hdu.png',matiji:'matiji.png',leetcode:'leetcode.png',poj:'poj.png'};
   const platformLogo = value => {
-    const file=platformLogoFiles[platformKey(value)];
+    const key=platformKey(value);
+    const file=knownPlatform(key) && platformLogoFiles[key];
     return file?`<img class="platform-logo" src="/platform-icons/${file}?v=20261030-platform-icons" alt="" loading="eager" decoding="async">`:'';
   };
   const platformMark = value => {
     const key=platformKey(value);
     const logo=platformLogo(key);
-    const short={codeforces:'CF',atcoder:'A',acwing:'AW',luogu:'洛',niuke:'N'}[key]||String(platformLabel(value)||'?').slice(0,1).toUpperCase();
-    return `<span class="platform-mark${logo?' has-logo':''}">${logo||esc(short)}</span>`;
+    return logo ? `<span class="platform-mark has-logo">${logo}</span>` : icon('tag');
   };
   const uiIcon = {
     edit:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>',
     external:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7"/><path d="m10 14 11-11"/><path d="M21 14v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h6"/></svg>',
     copy:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
+    tag:'<svg class="platform-outline" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 4h8l9 9-8 8-9-9Z"/><circle cx="8.4" cy="8.5" r="1"/></svg>',
     trophy:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0Z"/><path d="M8 6H4v2a4 4 0 0 0 4 4M16 6h4v2a4 4 0 0 1-4 4M12 13v6M8 21h8"/></svg>',
     search:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 5 5"/></svg>',
     arrow:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M14 7l5 5-5 5"/></svg>',
@@ -284,6 +284,9 @@
   const sectionTitle = (iconName,label) => `<h2><span class="section-icon">${icon(iconName)}</span><span>${esc(label)}</span></h2>`;
   const badge = p => {
     const key=platformKey(p);
+    if (['', '无', '无平台', '未指定', '未指定平台'].includes(key)) {
+      return `<span class="platform-badge unspecified">${icon('tag')}<span>未指定平台</span></span>`;
+    }
     return `<span class="platform-badge ${knownPlatform(key) ? esc(key) : 'custom'}">${platformMark(key)}<span>${esc(platformLabel(p))}</span></span>`;
   };
   const external = (url, label = '原题 ↗') => `<a href="${safeURL(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`;
@@ -577,10 +580,8 @@
   }
   function contestRelation(p) {
     if(!p.contest_id)return `<span class="relation-badge is-empty">${icon('trophy')}<span>未关联比赛</span></span>`;
-    const contest=state.contests.find(item=>item.id===p.contest_id);
-    const key=platformKey(contest?.platform||p.platform);
     const title=p.contest_title||'查看比赛';
-    return `<button class="relation-badge contest-relation contest-${knownPlatform(key)?esc(key):'custom'}" data-open-contest="${esc(p.contest_id)}" title="${esc(title)}">${platformMark(key)}<span>${esc(title)}</span></button>`;
+    return `<button class="relation-badge contest-relation" data-open-contest="${esc(p.contest_id)}" title="${esc(title)}">${icon('trophy')}<span>${esc(title)}</span></button>`;
   }
   function algorithmRelation(p) {
     const ids=problemAlgorithmIds(p);
@@ -593,7 +594,7 @@
   }
   function problemTable(items, filtered=false) {
     if (!items.length) return empty(filtered?'没有找到匹配的题目':'还没有题目',filtered?'试着调整关键词或筛选条件。':'保存第一份解答，从这里开始积累。',filtered?'':addProblemButton(state.context.contest || '',state.context.platform || '',state.context.algorithm || ''));
-    return `<div class="table-wrap"><table class="problem-table"><thead><tr><th>序号与题目</th><th class="problem-col-platform">平台</th><th class="problem-col-secondary">所属比赛</th><th class="problem-col-secondary">所属算法</th><th class="problem-col-secondary">语言</th><th class="problem-col-secondary">最近修改</th><th>操作</th></tr></thead><tbody>${items.map((p,index) => `<tr class="problem-row-preview" data-problem-preview="${esc(p.id)}" tabindex="0" title="点击空白处查看代码" aria-label="查看第 ${index + 1} 项「${esc(problemName(p))}」的代码"><td><div class="problem-title"><span class="problem-order">${index + 1}</span>${problemTitleLink(p)}</div>${localStudy?studyBadge(p):''}</td><td class="problem-col-platform">${badge(p.platform)}</td><td class="contest-cell problem-col-secondary">${contestRelation(p)}</td><td class="contest-cell problem-col-secondary">${algorithmRelation(p)}</td><td class="problem-col-secondary"><span class="lang-badge">${esc(languages[p.language] || p.language)}</span></td><td class="date-cell problem-col-secondary">${time(p.updated_at)}</td><td><div class="table-actions">${problemTableActions(p)}</div></td></tr>`).join('')}</tbody></table></div>`;
+    return `<div class="table-wrap"><table class="problem-table"><thead><tr><th>序号与题目</th><th class="problem-col-platform">平台</th><th class="problem-col-secondary">所属比赛</th><th class="problem-col-secondary">所属算法</th><th class="problem-col-secondary">语言</th><th class="problem-col-secondary">最近修改</th><th>操作</th></tr></thead><tbody>${items.map((p,index) => `<tr class="problem-row-preview" data-problem-preview="${esc(p.id)}" tabindex="0" title="点击空白处查看代码" aria-label="查看第 ${index + 1} 项「${esc(problemName(p))}」的代码"><td><div class="problem-title"><span class="problem-order">${index + 1}</span>${problemTitleLink(p)}</div><div class="compact-platform">${badge(p.platform)}</div>${localStudy?studyBadge(p):''}</td><td class="problem-col-platform">${badge(p.platform)}</td><td class="contest-cell problem-col-secondary">${contestRelation(p)}</td><td class="contest-cell problem-col-secondary">${algorithmRelation(p)}</td><td class="problem-col-secondary"><span class="lang-badge">${esc(languages[p.language] || p.language)}</span></td><td class="date-cell problem-col-secondary">${time(p.updated_at)}</td><td><div class="table-actions">${problemTableActions(p)}</div></td></tr>`).join('')}</tbody></table></div>`;
   }
   function cardDragHandle(kind,id,label){
     const enabled=(kind==='contest'&&state.route==='contests')||(kind==='algorithm'&&state.route==='algorithms');
@@ -667,7 +668,6 @@
     return [...items].sort((a,b)=>(rank.get(a.id)??ids.length)-(rank.get(b.id)??ids.length));
   }
   function algorithmProblemIds(){
-    if(state.route==='problem-links')return problemLinkQuery.trim()?[]:problemLinks.map(item=>item.id);
     if(state.context.platform&&!state.context.contest&&!state.context.algorithm){if(Object.values(state.filter).some(Boolean))return [];return sortedPlatformProblems(state.problems.filter(p=>platformKey(p.platform)===platformKey(state.context.platform)),state.context.platform).map(p=>p.id);}
     const contestId=state.context.contest;
     if(contestId)return sortedContestProblems(state.problems.filter(problem=>problem.contest_id===contestId)).map(problem=>problem.id);
@@ -688,14 +688,14 @@
   function prepareAlgorithmProblemDragging(){
     clearAlgorithmProblemDragState();
     if(algorithmProblemIds().length<2)return;
-    document.querySelectorAll('#problem-table tbody tr, #problem-link-table tbody tr').forEach(row=>{
-      const problemId=row.dataset.problemPreview||row.dataset.problemLinkRow;
+    document.querySelectorAll('#problem-table tbody tr').forEach(row=>{
+      const problemId=row.dataset.problemPreview;
       const title=row.querySelector('.problem-title');
       const order=title?.querySelector('.problem-order');
       if(!problemId||!title||!order)return;
       row.dataset.algorithmProblemRow=problemId;
       row.classList.add('algorithm-order-row');
-      const problem=(state.route==='problem-links'?problemLinks:state.problems).find(item=>item.id===problemId);
+      const problem=state.problems.find(item=>item.id===problemId);
       const handle=document.createElement('span');
       handle.className='drag-handle';
       handle.draggable=true;
@@ -710,7 +710,6 @@
   }
   async function saveAlgorithmProblemOrder(problemIds,successMessage='题目顺序已更新。'){
     if(state.busy)return;
-    if(state.route==='problem-links')return saveProblemLinkOrder(problemIds);
     const algorithmId=state.context.algorithm;
     const algorithm=algorithmId?state.algorithms.find(item=>item.id===algorithmId):null;
     const contestId=state.context.contest;
@@ -865,12 +864,6 @@
       if(path==='home'||!path) home();
       else if(path==='contests') allContests();
       else if(path==='problems') allProblems();
-      else if(path==='problem-links') {
-        const data=await api('/api/problem-links');
-        if(seq!==renderNumber||route!==state.route)return;
-        problemLinks=data.links;problemLinkOrderVersion=data.order_version;
-        problemLinksWorkspace();
-      }
       else if(path==='compiler') compilerWorkspace();
       else if(path==='algorithms') allAlgorithms();
       else if(parts[0]==='platform'&&platforms[parts[1]]) allProblems(parts[1]);
@@ -888,112 +881,6 @@
     } catch(e) { if(seq!==renderNumber||route!==state.route)return; main.innerHTML=pageHeader('暂时无法读取数据','请保留启动窗口运行，再尝试重新加载。')+`<div class="error-banner">${esc(e.message)}</div><button class="btn primary" data-retry>重新加载</button>`; }
   }
 
-  function problemLinksWorkspace(){
-    main.innerHTML=pageHeader('题目收藏','单独收藏原题网址，方便以后回来继续做。',
-      '<button type="button" class="btn" data-reverse-links>一键逆序</button><button type="button" class="btn primary" data-add-problem-link>添加收藏</button>')+
-      `<section class="panel problem-links-panel"><div class="filters"><label class="search-field"><span aria-hidden="true">${icon('search')}</span><input id="problem-link-search" type="search" placeholder="搜索题名、平台或原题链接" aria-label="搜索题名、平台或原题链接" value="${esc(problemLinkQuery)}"></label></div><div id="problem-link-table"></div><div class="table-footer" id="problem-link-count"></div></section>`;
-    updateProblemLinks();
-  }
-  function problemLinkPlatform(item){
-    if(item.platform)return item.platform;
-    try{
-      const hostname=new URL(item.url).hostname.toLowerCase();
-      const match=Object.entries(platformSites).find(([,url])=>{
-        const domain=new URL(url).hostname.replace(/^(www|ac)\./,'');
-        return hostname===domain||hostname.endsWith('.'+domain);
-      });
-      return match?platforms[match[0]]:'';
-    }catch(_){return '';}
-  }
-  function updateProblemLinks(){
-    const query=problemLinkQuery.trim().toLocaleLowerCase();
-    const items=problemLinks.filter(item=>!query||[item.name,item.url,problemLinkPlatform(item)].some(value=>value.toLocaleLowerCase().includes(query)));
-    const table=$('#problem-link-table');
-    if(!table)return;
-    table.innerHTML=items.length?`<div class="table-wrap"><table class="problem-links-table"><thead><tr><th>题目名称</th><th>平台</th><th>操作</th></tr></thead><tbody>${items.map((item,index)=>`
-      <tr data-problem-link-row="${esc(item.id)}"><td><div class="problem-title"><span class="problem-order">${index+1}</span>${copyableURL(item.url)?`<a href="${safeURL(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.name)}</a>`:`<span class="title-link link-title-note" title="未填写有效的原题网址">${esc(item.name)}</span>`}</div></td>
-      <td>${badge(problemLinkPlatform(item)||'未设置')}</td>
-      <td><div class="table-actions">${copyableURL(item.url)?`<a class="text-link" href="${safeURL(item.url)}" target="_blank" rel="noopener noreferrer">${icon('external')}打开原题</a><button type="button" class="text-link" data-copy-bookmark="${esc(item.id)}">${icon('copy')}复制链接</button>`:'<span class="text-link link-unavailable" aria-disabled="true" title="请编辑并填写有效的 HTTP 或 HTTPS 原题链接">暂无有效链接</span>'}<button type="button" class="text-link" data-edit-bookmark="${esc(item.id)}">${icon('edit')}编辑</button><button type="button" class="text-link danger-text" data-delete-bookmark="${esc(item.id)}">删除</button></div></td></tr>`).join('')}</tbody></table></div>`:
-      empty(query?'没有找到匹配的题目收藏':'还没有收藏题目',query?'试试其他关键词，或清空搜索框。':'点击「添加收藏」，记下想做的题。');
-    $('#problem-link-count').textContent=`${query?`找到 ${items.length} 条 · `:''}共 ${problemLinks.length} 条收藏`+
-      (query?' · 清空搜索后可调整顺序':' · 拖动 ⠿ 或聚焦后按 Alt + ↑/↓ 调整顺序')+
-      (localStudy?'':' · '+demoSaveNotice);
-    $('[data-reverse-links]').disabled=!!query||problemLinks.length<2;
-    prepareAlgorithmProblemDragging();
-  }
-  async function reloadProblemLinks(){
-    const data=await api('/api/problem-links');
-    problemLinks=data.links;problemLinkOrderVersion=data.order_version;
-    if(state.route==='problem-links')updateProblemLinks();
-  }
-  async function saveProblemLinkOrder(ids){
-    if(state.busy||problemLinkQuery.trim())return;
-    const focused=document.activeElement?.dataset.dragAlgorithmProblem;
-    state.busy=true;
-    try{
-      await api('/api/problem-links/order','PUT',{version:problemLinkOrderVersion,ordered_ids:ids});
-      await reloadProblemLinks();
-      if(focused)main.querySelector(`[data-drag-algorithm-problem="${focused}"]`)?.focus({preventScroll:true});
-      toast('题目收藏顺序已保存。');
-    }catch(error){
-      if(error.status===409)await reloadProblemLinks().catch(()=>{});
-      toast(error.message,true);
-    }finally{state.busy=false;clearAlgorithmProblemDragState();}
-  }
-  function openProblemLinkForm(id=''){
-    const item=id?problemLinks.find(link=>link.id===id):{name:'',url:'',platform:''};
-    if(!item)return;
-    problemPreviewFocus=document.activeElement;
-    modal.innerHTML=`<form id="problem-link-form" class="contest-form" autocomplete="off" novalidate>${dialogHeader(id?'编辑收藏':'添加收藏')}
-      <div class="modal-body"><div class="form-grid">
-      <label class="field full"><span>题目名称</span><input name="name" required maxlength="300" value="${esc(item.name)}" placeholder="输入题目名称"></label>
-      ${platformInputHTML('problem-link-platform',problemLinkPlatform(item))}
-      <label class="field full"><span>原题链接</span><input name="url" type="text" required maxlength="2048" value="${esc(item.url)}" placeholder="粘贴题目网址，或填写备注"></label>
-      <div class="field full error-text" id="dialog-error" role="alert"></div></div></div>
-      <div class="modal-actions"><button type="button" class="btn" data-close-modal>取消</button><button type="submit" class="btn primary">${id?'保存修改':'保存收藏'}</button></div></form>`;
-    bindPlatformPicker(modal);
-    modal.showModal();
-    $('#problem-link-form').addEventListener('submit',async event=>{
-      event.preventDefault();
-      if(state.busy||!validateRequiredFields(event.target))return;
-      const form=new FormData(event.target);
-      setModalBusy(true);
-      try{
-        await api('/api/problem-links'+(id?'/'+encodeURIComponent(id):''),id?'PUT':'POST',
-          {name:form.get('name'),platform:canonicalPlatformValue(form.get('platform')),url:form.get('url'),...(id?{version:item.version}:{})});
-        setModalBusy(false);closeModal();
-        problemLinkQuery='';
-        $('#problem-link-search').value='';
-        toast(localStudy?(id?'题目收藏已更新。':'题目已加入收藏。'):'本页收藏已更新，刷新后重置。');
-        await reloadProblemLinks();
-      }catch(error){
-        setModalBusy(false);
-        if($('#dialog-error'))$('#dialog-error').textContent=error.message;
-        else toast('链接已保存，列表刷新失败。'+error.message,true);
-      }
-    });
-  }
-  function deleteProblemLink(id){
-    const item=problemLinks.find(link=>link.id===id);
-    if(!item)return;
-    problemPreviewFocus=document.activeElement;
-    modal.innerHTML=`<form id="delete-problem-link-form">${dialogHeader('删除收藏')}<div class="modal-body"><p>确定移除「${esc(item.name)}」这条收藏吗？</p><div id="dialog-error" class="error-text" role="alert"></div></div><div class="modal-actions"><button type="button" class="btn" data-close-modal>取消</button><button type="submit" class="btn danger">删除收藏</button></div></form>`;
-    modal.showModal();
-    $('#delete-problem-link-form').addEventListener('submit',async event=>{
-      event.preventDefault();
-      if(state.busy)return;
-      setModalBusy(true);
-      try{
-        await api('/api/problem-links/'+encodeURIComponent(id),'DELETE',{version:item.version,confirmed:true});
-        setModalBusy(false);closeModal();toast('这条题目收藏已删除。');
-        await reloadProblemLinks();
-      }catch(error){
-        setModalBusy(false);
-        if($('#dialog-error'))$('#dialog-error').textContent=error.message;
-        else toast(error.message,true);
-      }
-    });
-  }
   function contestSelect(platform, selected) { const key=platformKey(platform); return option('','未关联比赛',selected||'')+state.contests.filter(c=>platformKey(c.platform)===key).map(c=>option(c.id,c.title,selected)).join(''); }
   function algorithmSelect(selected) { return option('','未关联算法',selected||'')+sortedAlgorithms(state.algorithms).map(a=>option(a.id,a.name,selected)).join(''); }
   function algorithmTagChips(ids){
@@ -2005,7 +1892,7 @@ return `<form id="compiler-settings-form" novalidate><div class="settings-sectio
     else if(safeTab==='compiler')bindCompilerSettings();
     else if(safeTab==='data')bindDataSettings();
     else bindAboutSettings();
-    if(settingsOpen&&settingsFocus&&safeTab==='about')requestAnimationFrame(()=>focusSettingsAnchor(settingsFocus));
+    if(settingsOpen&&settingsFocus&&safeTab==='about')focusSettingsAnchor(settingsFocus);
   }
   async function openSettings(tab='profile',{focus='',syncURL=true,initial=false}={}){
     if(state.busy)return;
@@ -2423,14 +2310,6 @@ return `<form id="compiler-settings-form" novalidate><div class="settings-sectio
     else if(t.hasAttribute('data-open-snippet')){e.preventDefault();await go(`snippet/${t.dataset.openSnippet}`);}
     else if(t.hasAttribute('data-import-problems')){e.preventDefault();openProblemImport();}
     else if(t.hasAttribute('data-reverse-problems')){e.preventDefault();reverseAllProblemOrder();}
-    else if(t.hasAttribute('data-add-problem-link'))openProblemLinkForm();
-    else if(t.hasAttribute('data-edit-bookmark'))openProblemLinkForm(t.dataset.editBookmark);
-    else if(t.hasAttribute('data-delete-bookmark'))deleteProblemLink(t.dataset.deleteBookmark);
-    else if(t.hasAttribute('data-copy-bookmark')){
-      const item=problemLinks.find(link=>link.id===t.dataset.copyBookmark);
-      if(item)await copyAddress(item.url,'原题');
-    }
-    else if(t.hasAttribute('data-reverse-links'))await saveProblemLinkOrder(problemLinks.map(item=>item.id).reverse());
     else if(t.hasAttribute('data-new-problem')){e.preventDefault();const q=new URLSearchParams();if(t.dataset.newProblem)q.set('contest',t.dataset.newProblem);if(t.dataset.platform)q.set('platform',t.dataset.platform);if(t.dataset.newAlgorithm)q.set('algorithm',t.dataset.newAlgorithm);await go(`new-problem${q.size?'?'+q:''}`);}
     else if(t.hasAttribute('data-new-contest')){if(allowLeave())openContestForm('',t.dataset.newContest);}
     else if(t.hasAttribute('data-new-algorithm')){if(allowLeave())openAlgorithmForm();}
@@ -2476,7 +2355,6 @@ return `<form id="compiler-settings-form" novalidate><div class="settings-sectio
   document.addEventListener('input',e=>{
     if(e.target.closest('.field'))clearFieldError(e.target);
     if(e.target.id==='filter-query'){state.filter.q=e.target.value;updateTable();}
-    else if(e.target.id==='problem-link-search'){problemLinkQuery=e.target.value;updateProblemLinks();}
     else if(e.target.id==='contest-search')updateContests();
     else if(e.target.id==='algorithm-search')updateAlgorithms();
     else if(e.target.id==='cph-input'||e.target.id==='cph-expected-output'){commitCphFields();updateCphTestsState();updateSaveState();updateCphResultFreshness();}
@@ -2570,7 +2448,7 @@ return `<form id="compiler-settings-form" novalidate><div class="settings-sectio
     await renderRoute(route);
     if(returning)await restoreProblemReturnContext(context,editor);
   });
-  modal.addEventListener('cancel',e=>{e.preventDefault();if(settingsOpen)closeSettings();else if(imagePreview||modal.querySelector('[data-problem-preview-dialog],#problem-link-form,#delete-problem-link-form'))closeModal();});
+  modal.addEventListener('cancel',e=>{e.preventDefault();if(settingsOpen)closeSettings();else if(imagePreview||modal.querySelector('[data-problem-preview-dialog]'))closeModal();});
   renderSidebarArt();loadSidebarArt();
   const initialSettings=parseSettingsHash();
   if(initialSettings&&!history.state?.algoSettingsEntry){

@@ -5237,40 +5237,24 @@ td {
   text-align: center;
 }
 
-.contest-relation .platform-mark {
-  width: 20px;
-  height: 20px;
-  flex: 0 0 20px;
+.relation-badge.contest-relation {
+  color: #47558c;
+  background: #eef1fa;
 }
 
-.contest-relation.contest-codeforces {
-  color: #9c5b08;
-  background: #fff3df;
+.platform-badge.unspecified, .platform-badge.custom {
+  color: #54657b;
+  background: #eff2f6;
 }
 
-.contest-relation.contest-atcoder {
-  color: #4269b0;
-  background: #edf2ff;
-}
-
-.contest-relation.contest-acwing {
-  color: #247c59;
-  background: #eaf7f1;
-}
-
-.contest-relation.contest-luogu {
-  color: #6650b4;
-  background: #f0edff;
-}
-
-.contest-relation.contest-niuke {
-  color: #177b59;
-  background: #e9f8f1;
-}
-
-.contest-relation.contest-custom {
-  color: #527866;
-  background: #eef6f2;
+.platform-outline {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linejoin: round;
 }
 
 @media (max-width: 640px) {

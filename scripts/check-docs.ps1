@@ -59,7 +59,7 @@ foreach ($htmlFile in $htmlFiles) {
             $fragment = [System.Net.WebUtility]::HtmlDecode(($resolved.Fragment -split '\?', 2)[0])
             $hasId = $linkedHtml.Contains(('id="{0}"' -f $fragment)) -or $linkedHtml.Contains(("id='{0}'" -f $fragment))
             $hasName = $linkedHtml.Contains(('name="{0}"' -f $fragment)) -or $linkedHtml.Contains(("name='{0}'" -f $fragment))
-            $appRoute = $resolved.Path -eq (Join-Path $webRoot 'index.html') -and $fragment -match '^(?:home|algorithms|contests|problems|problem-links|compiler|platform/(?:codeforces|atcoder|acwing|luogu|niuke)|settings/(?:about|compiler))$'
+            $appRoute = $resolved.Path -eq (Join-Path $webRoot 'index.html') -and $fragment -match '^(?:home|algorithms|contests|problems|compiler|platform/(?:codeforces|atcoder|acwing|luogu|niuke)|settings/(?:about|compiler))$'
             if (-not ($hasId -or $hasName -or $appRoute)) { throw "HTML fragment does not exist: $($htmlFile.FullName) -> $reference" }
         }
     }

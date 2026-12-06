@@ -1,7 +1,7 @@
 #define MyAppName "算法档案"
 #define MyAppEnglishName "AlgoArchive"
 #ifndef MyAppVersion
-  #define MyAppVersion "2.7.1"
+  #define MyAppVersion "2.7.2"
 #endif
 #define MyAppPublisher "Aqiw"
 #define MyAppExeName "AlgoArchive.exe"

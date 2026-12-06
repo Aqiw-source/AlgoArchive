@@ -168,20 +168,6 @@ def main() -> int:
             if code_file.exists():
                 raise RuntimeError("删除题目后源码文件仍存在")
 
-            bookmark = request("POST", "/api/problem-links", {
-                "name": "Release favorite smoke",
-                "platform": "AcWing",
-                "url": "https://www.acwing.com/problem/content/1/?from=release#submit",
-            }, expected=(201,))["link"]
-            bookmarks = request("GET", "/api/problem-links")["links"]
-            if bookmarks != [bookmark] or request("GET", "/api/state") != state:
-                raise RuntimeError("收藏读写或正式题库独立性异常")
-            request("DELETE", f"/api/problem-links/{bookmark['id']}", {
-                "version": bookmark["version"], "confirmed": True,
-            })
-            if request("GET", "/api/problem-links")["links"]:
-                raise RuntimeError("删除后的收藏仍存在")
-
             shutdown = request("POST", "/api/shutdown", {}, expected=(200,))
             if shutdown.get("ok") is not True:
                 raise RuntimeError(f"正常关停 API 返回异常: {shutdown!r}")
@@ -194,7 +180,7 @@ def main() -> int:
                 raise RuntimeError(
                     f"服务退出码为 {return_code}:\n" + "".join(output)
                 )
-            print(f"包内 Python API 烟测通过：health/version={version}，题目 CRUD、独立收藏读写，正常关停")
+            print(f"包内 Python API 烟测通过：health/version={version}，题目 CRUD，正常关停")
             return 0
         except (OSError, URLError, ValueError, KeyError, RuntimeError) as error:
             stop_process(process)

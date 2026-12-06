@@ -356,8 +356,6 @@ class BrowserLauncherTests(unittest.TestCase):
         self.assertIn("https://codeforces.com/favicon.ico", sources)
         self.assertIn("https://img.atcoder.jp/assets/favicon.png", sources)
         self.assertNotIn("https://codeforces.com/favicon.ico", index + app_js)
-        self.assertIn(".contest-relation.contest-codeforces", style)
-        self.assertIn("background: #fff3df", style)
         self.assertIn("canonicalPlatformValue", app_js)
         self.assertIn(
             'class="relation-badge algorithm-relation is-empty"',
