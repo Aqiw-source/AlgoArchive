@@ -55,6 +55,7 @@
     return candidate;
   };
   const PLAYGROUND_DRAFT_KEY = 'algoarchive.compiler-playground.v1';
+  const PLAYGROUND_LOCK_KEY = 'algoarchive.playground-code-lock';
   const MAX_CPH_CASE_BYTES = 1024 * 1024;
   const MAX_CPH_SUITE_BYTES = 2 * 1024 * 1024;
   const PLAYGROUND_DEFAULT_CODE = '#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    return 0;\n}\n';
@@ -382,7 +383,7 @@
     }else{
       editor.entity.code_locked=locked;
       if(editor.entity.standalone){
-        try{localStorage.setItem('algoarchive.playground-code-lock',String(locked));}
+        try{localStorage.setItem(editor.lockKey,String(locked));}
         catch(_){toast('无法保存锁定状态，当前页面仍可锁定代码。',true);}
       }
     }
@@ -608,7 +609,7 @@
     approvedProblemReturn=true;
     history.back();
   }
-  async function go(route, {force=false,trigger=document.activeElement}={}) {
+  async function go(route, {force=false,trigger=document.activeElement,practice=null}={}) {
     if (state.busy) { toast('正在保存，请稍候。'); return; }
     if (!force && route === state.route) return;
     if (!force && !allowLeave()) return;
@@ -616,7 +617,7 @@
     state.editor = null; state.route = route; navigating = true;
     if(isProblemRoute(route))history.pushState({problemEditorEntry:true,problemListOrigin:origin},'', '#'+route);
     else location.hash = route;
-    setTimeout(() => { navigating = false; }, 0); await renderRoute(route);
+    setTimeout(() => { navigating = false; }, 0); await renderRoute(route,true,practice);
   }
   function pageHeader(title, desc, actions='', eyebrow='我的算法档案',titleTools='') {
     return `<header class="page-header"><div><div class="eyebrow">${esc(eyebrow)}</div>${titleTools?`<div class="platform-heading"><h1>${esc(title)}</h1>${titleTools}</div>`:`<h1>${esc(title)}</h1>`}<p>${esc(desc)}</p></div><div class="header-actions">${actions}</div></header>`;
@@ -930,17 +931,26 @@
       `<div class="contest-info">${badge(c.platform)}<span>${state.problems.filter(p=>inContest(p,id)).length} 道题目</span><span>创建于 ${time(c.created_at)}</span>${external(c.url,'打开比赛 ↗')}<button class="text-link" data-delete-contest="${esc(id)}">删除比赛</button></div><div class="section-head"><h2>比赛题目</h2><span class="muted">同一题目，只保存一份代码</span></div>`+tableArea();updateTable();
   }
   function missing(message) { main.innerHTML=pageHeader('记录暂不可用',message)+empty('记录不存在','请返回题库，查看最新记录。','<button class="btn primary" data-nav="problems">返回全部题目</button>'); }
-  async function renderRoute(route,refresh=true) {
+  async function renderRoute(route,refresh=true,practice=null) {
     const seq=++renderNumber;
     const navRoute=route.startsWith('contest/')?'contests':route.startsWith('problem/')||route.startsWith('new-problem')?'problems':route.startsWith('algorithm/')||route.startsWith('new-algorithm')?'algorithms':route.startsWith('snippet/')||route.startsWith('new-snippet')?'algorithms':route;
-    document.querySelectorAll('[data-nav]').forEach(el=>el.classList.toggle('active',el.closest('nav')&&navRoute===el.dataset.nav));
+    document.querySelectorAll('[data-nav]').forEach(el=>el.classList.toggle('active',el.closest('nav')&&navRoute.split('?')[0]===el.dataset.nav));
     try {
       if((refresh&&!await loadState())||seq!==renderNumber||route!==state.route)return false;
       state.context={}; const [path,query='']=route.split('?'); const parts=path.split('/');
       if(path==='home'||!path) home();
       else if(path==='contests') allContests();
       else if(path==='problems') allProblems();
-      else if(path==='compiler') compilerWorkspace();
+      else if(path==='compiler'){
+        const id=new URLSearchParams(query).get('problem');
+        if(!id)compilerWorkspace();
+        else if(practice?.id===id)compilerWorkspace(practice,true);
+        else{
+          const {problem}=await api(`/api/problems/${encodeURIComponent(id)}`);
+          if(seq!==renderNumber||route!==state.route)return;
+          compilerWorkspace(practiceSource(problem,problem.tests,0));
+        }
+      }
       else if(path==='algorithms') allAlgorithms();
       else if(parts[0]==='platform'&&platforms[parts[1]]) allProblems(parts[1]);
       else if(parts[0]==='contest') contestDetail(parts[1]);
@@ -1072,13 +1082,20 @@
     if($('#cph-expected-output'))$('#cph-expected-output').value=current.output;
     updateCphTestsState();
   }
-  function updateCphTestsState() {
+  function updateCphTestsState(dirty) {
     const el=$('#cph-tests-state');
     if(!el||state.editor?.kind!=='problem')return;
-    const dirty=cphTestsDirty();
-    el.className=`cph-tests-state${dirty?' dirty':''}`;
     const standalone=state.editor.entity?.standalone;
-    el.textContent=dirty?(standalone?'● 草稿尚未保存':'● 用例尚未保存'):(standalone?'✓ '+draftSavedLabel:'✓ 用例已保存');
+    dirty??=standalone?isDirty():cphTestsDirty();
+    el.className=`cph-tests-state${dirty?' dirty':''}`;
+    if(standalone){
+      el.classList.toggle('unsaved',!dirty&&!state.editor.hasSavedDraft);
+      el.textContent=dirty?'● 草稿尚未保存':playgroundStatus();
+      if(state.editor.practice){
+        const title=$('#cph-title'),label=`测试用例 · ${state.editor.tests.length} 组`;
+        if(title.textContent!==label)title.textContent=label;
+      }
+    }else el.textContent=dirty?'● 用例尚未保存':'✓ 用例已保存';
   }
   function addCphTest() {
     if(state.editor?.kind!=='problem')return;
@@ -1232,9 +1249,11 @@
   }
   async function importCphFile(file) {
     if(!file||state.editor?.kind!=='problem')return;
+    const editor=state.editor;
     if(file.size>10*1024*1024){toast('CPH 用例文件不能超过 10 MiB。',true);return;}
     try{
       const tests=extractCphTests(JSON.parse(await file.text()));
+      if(state.editor!==editor)return;
       state.editor.tests=tests;state.cph.active=0;state.cph.results={};state.cph.compile=null;
       renderCphCaseTabs();renderCphResults();updateSaveState();
       if(state.editor.entity.id&&await saveCphTests(true))toast(`已导入并保存 ${tests.length} 个 CPH 测试用例。`);
@@ -1269,9 +1288,25 @@
     const code=$('#code-input');
     return code?{code:code.value}:null;
   }
-  function loadPlaygroundDraft() {
+  function playgroundStatus(){
+    return state.editor.hasSavedDraft?'✓ '+draftSavedLabel:'尚未保存';
+  }
+  // Never pass the problem's code, solutions, lock or write identity to the runner.
+  function practiceSource(problem,tests,active){
+    return {id:problem.id,name:problem.name,tests:normalizeCphTests(tests),active};
+  }
+  function practiceProblem(){
+    const editor=state.editor;
+    if(!editor?.entity?.id||editor.kind!=='problem')return;
+    if(state.cph.running){toast('请先停止正在运行的测试。',true);return;}
+    commitCphFields();
+    if(cphTestsDirty()){toast('用例有修改，请先点「保存用例」再试跑。',true);return;}
+    const practice=practiceSource(editor.entity,editor.tests,state.cph.active);
+    return go(`compiler?problem=${encodeURIComponent(practice.id)}`,{practice});
+  }
+  function loadPlaygroundDraft(key) {
     try{
-      const value=JSON.parse(localStorage.getItem(PLAYGROUND_DRAFT_KEY)||'null');
+      const value=JSON.parse(localStorage.getItem(key)||'null');
       if(value&&typeof value==='object'){
         return {
           code:typeof value.code==='string'?value.code:PLAYGROUND_DEFAULT_CODE,
@@ -1280,7 +1315,7 @@
         };
       }
     }catch(_){}
-    return {code:PLAYGROUND_DEFAULT_CODE,tests:[{input:'',output:''}],timeLimit:3000};
+    return null;
   }
   async function savePlaygroundDraft(quiet=false) {
     if(state.editor?.kind!=='problem'||!state.editor.entity?.standalone)return false;
@@ -1289,21 +1324,23 @@
     const timeLimit=Math.max(50,Math.min(30000,Number($('#cph-time-limit')?.value)||3000));
     if(!validateCphTestSizes(state.editor.tests))return false;
     const draft={format:1,code,tests:state.editor.tests.map(item=>({input:item.input,output:item.output})),timeLimit,savedAt:new Date().toISOString()};
-    try{localStorage.setItem(PLAYGROUND_DRAFT_KEY,JSON.stringify(draft));}
+    try{localStorage.setItem(state.editor.draftKey,JSON.stringify(draft));}
     catch(_){toast('草稿无法写入浏览器本地存储，请先复制代码保留。',true);return false;}
     state.editor.initial=JSON.stringify({code});
+    state.editor.hasSavedDraft=true;
     state.editor.initialTests=JSON.stringify(state.editor.tests);
     state.editor.initialTimeLimit=timeLimit;
     state.cph.timeLimit=timeLimit;
-    updateSaveState();updateCphTestsState();
+    updateSaveState();
     if(!quiet)toast(localStudy?'代码试跑草稿已保存在当前浏览器。':'草稿已暂存。'+demoSaveNotice);
     return true;
   }
   function resetPlayground() {
-    if(!window.confirm('确定清空代码试跑草稿吗？此操作不会影响题库中的代码。'))return;
-    try{localStorage.removeItem(PLAYGROUND_DRAFT_KEY);}catch(_){}
-    try{localStorage.removeItem('algoarchive.playground-code-lock');}catch(_){}
-    compilerWorkspace();
+    const {practice,draftKey,lockKey}=state.editor;
+    if(!window.confirm(practice?'清空本题的试跑草稿并恢复原题用例？原题和普通试跑草稿不会改变。':'确定清空代码试跑草稿吗？此操作不会影响题库中的代码。'))return;
+    try{localStorage.removeItem(draftKey);localStorage.removeItem(lockKey);}
+    catch(_){toast('无法清空浏览器中的试跑草稿。',true);return;}
+    compilerWorkspace(practice);
     toast('代码试跑草稿已清空。');
   }
   function compilerMissingHTML(detail='') {
@@ -1321,20 +1358,29 @@
       target.innerHTML=compilerMissingHTML(error.message);
     }
   }
-  function compilerWorkspace() {
-    const draft=loadPlaygroundDraft();
-    let hasSavedDraft=false;
-    try{hasSavedDraft=!!localStorage.getItem(PLAYGROUND_DRAFT_KEY);}catch(_){}
+  function compilerWorkspace(practice=null,fromProblem=false) {
+    const suffix=practice?':'+practice.id:'';
+    const draftKey=PLAYGROUND_DRAFT_KEY+suffix,lockKey=PLAYGROUND_LOCK_KEY+suffix;
+    const saved=loadPlaygroundDraft(draftKey);
+    const hasSavedDraft=!!saved;
+    // An explicit handoff takes the current problem cases. Reload restores the saved working copy.
+    const tests=normalizeCphTests(fromProblem?practice.tests:saved?.tests??practice?.tests);
+    const draft={code:saved?.code??PLAYGROUND_DEFAULT_CODE,tests,timeLimit:saved?.timeLimit??3000};
     const p={standalone:true,id:null,number:'',name:'代码试跑',url:'',language:'cpp',code:draft.code,tests:draft.tests,code_path:'main.cpp'};
-    try{p.code_locked=localStorage.getItem('algoarchive.playground-code-lock')==='true';}catch(_){}
+    try{p.code_locked=localStorage.getItem(lockKey)==='true';}catch(_){}
     state.context={};
-    state.cph={active:0,results:{},compile:null,running:false,runId:'',totalMs:0,timeLimit:draft.timeLimit};
-    state.editor={kind:'problem',entity:{...p},tests:normalizeCphTests(draft.tests),initial:'',initialTests:JSON.stringify(normalizeCphTests(draft.tests)),initialTimeLimit:draft.timeLimit};
-    main.innerHTML=pageHeader('代码试跑','在独立草稿中编译 C++ 并用多组测试数据快速验证，不会写入题库。',`<button type="button" class="btn" data-reset-playground>清空草稿</button><button type="submit" form="playground-form" class="btn primary" id="save-playground">保存草稿 <span aria-hidden="true">↵</span></button>`,'COMPILER / 本地试跑')+
+    state.cph={active:practice?.active??0,results:{},compile:null,running:false,runId:'',totalMs:0,timeLimit:draft.timeLimit};
+    state.editor={kind:'problem',entity:p,practice,draftKey,lockKey,hasSavedDraft,tests,initial:'',initialTests:JSON.stringify(saved?.tests??tests),initialTimeLimit:draft.timeLimit};
+    const description=practice?'草稿单独保存，不会修改原题的代码和用例。':'在独立草稿中编译 C++ 并用多组测试数据快速验证，不会写入题库。';
+    const heading=practice?`<span class="practice-title">${esc(practice.name)}</span>`:'';
+    const back=practice?`<div class="practice-back"><a class="back-link" href="#problem/${esc(practice.id)}" data-nav="problem/${esc(practice.id)}">← 返回原题编辑页</a></div>`:'';
+    main.innerHTML=back+pageHeader('代码试跑',description,`<button type="button" class="btn" data-reset-playground>清空草稿</button><button type="submit" form="playground-form" class="btn primary" id="save-playground">保存草稿 <span aria-hidden="true">↵</span></button>`,'COMPILER / 本地试跑',heading)+
       `<div id="compiler-availability" class="compiler-availability" aria-live="polite"></div><div id="editor-error" class="error-banner" role="alert"></div><form id="playground-form" class="editor-panel" novalidate><div class="editor-toolbar"><div class="editor-title"><span aria-hidden="true">&gt;_</span><strong>源代码</strong><span class="playground-language">C++ · GNU++14</span></div><div class="actions">${editorShortcutHints()}<button type="button" class="btn small" data-copy-code>复制代码</button></div></div><div class="code-editor"><div class="gutter" aria-hidden="true"><div id="line-numbers"></div></div><div class="code-stage"><div class="code-selection-band" id="code-selection-band" aria-hidden="true"></div><pre aria-hidden="true" id="highlight-pre"><code id="highlight-code"></code></pre><textarea name="code" id="code-input" aria-label="代码试跑编辑器" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea></div></div><div class="editor-status"><span id="save-state" class="save-state saved">${hasSavedDraft?'✓ '+draftSavedLabel:'尚未保存'}</span><span id="cursor-status">第 1 行，第 1 列</span><span id="code-file-type">UTF-8 · .cpp</span></div></form><div class="below-editor"><span>${localStudy?'草稿只保存在当前浏览器；切题、备份和题库导出均不会包含这里的临时代码。':demoSaveNotice}</span><span>使用设置中的 g++ 编译器</span></div>`+
       cphTestPanel(p);
     $('#code-input').value=draft.code;
     state.editor.initial=JSON.stringify(readPlaygroundForm());
+    // Set values directly: HTML parsing drops a leading newline in a textarea.
+    renderCphCaseTabs();
     highlightCode();updateCursor();
     const importInput=$('#cph-import-file');
     if(importInput)importInput.addEventListener('change',()=>importCphFile(importInput.files?.[0]));
@@ -1430,6 +1476,8 @@
     const backLabel=state.editor.returnContext?.route==='home'?'返回首页':state.editor.returnContext?.route==='problems'?'返回全部题目':state.editor.returnContext?.route?.startsWith('platform/')?'返回平台题库':state.editor.returnContext?.route?.startsWith('contest/')?'返回比赛题目':state.editor.returnContext?.route?.startsWith('algorithm/')?'返回算法题目':p.contest_id?'返回所属比赛':p.algorithm_id?'返回所属算法':'返回全部题目';
     main.innerHTML=`<a class="back-link" href="#${esc(back)}" data-nav="${esc(back)}" data-return-problem-list>← ${backLabel}</a>`+pageHeader(p.id?'题目与代码':'添加一道题目',p.id?'修改会同步到所属比赛、所属算法与全部题目。':'可以直接保存，也可以关联到已有比赛或算法。',`<button class="btn primary" type="submit" form="problem-form" id="save-problem">保存${p.id?'修改':'题目'} <span aria-hidden="true">↵</span></button>`,p.id?'EDITOR / 代码工作台':'NEW PROBLEM / 新的积累')+
       `<div id="editor-error" class="error-banner" role="alert"></div><form id="problem-form" class="editor-panel" autocomplete="off" novalidate><div class="form-grid">${platformInputHTML('editor-platform',p.platform)}<label class="field wide"><span>题目名称</span><input name="name" autocomplete="off" required maxlength="300" placeholder="给这道题一个熟悉的名字" value="${esc(p.name)}"></label><label class="field full"><span>题目链接</span><input name="url" type="text" autocomplete="off" required maxlength="2048" placeholder="粘贴任意题目页面链接，或先填写备注" value="${esc(p.url)}"></label><label class="field"><span>所属比赛 <small>可选</small></span><select name="contest_id" id="editor-contest">${contestSelect(p.contest_id)}</select></label><div class="field full" id="contest-extra">${additionalContests(p.contest_id,contestIds(p).slice(1))}</div>${studyFields(p)}</div><div class="editor-toolbar"><div class="editor-title"><span aria-hidden="true">{ }</span><strong>源代码</strong><select name="language" id="editor-language" aria-label="代码语言">${Object.entries(languages).map(([k,v])=>option(k,v,p.language)).join('')}</select></div><div class="actions">${editorShortcutHints()}<button type="button" class="btn small" data-copy-code>复制代码</button></div></div><div class="code-editor"><div class="gutter" aria-hidden="true"><div id="line-numbers"></div></div><div class="code-stage"><div class="code-selection-band" id="code-selection-band" aria-hidden="true"></div><pre aria-hidden="true" id="highlight-pre"><code id="highlight-code"></code></pre><textarea name="code" id="code-input" aria-label="代码编辑器" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"></textarea></div></div><div class="editor-status"><span id="save-state" class="save-state saved">${p.id?editorSavedLabel:'尚未保存'}</span><span id="cursor-status">第 1 行，第 1 列</span><span id="code-file-type">UTF-8 · ${esc(extensions[p.language]||'.txt')}</span></div></form><div class="below-editor"><span>${!localStudy?demoSaveNotice:p.id?`文件：${esc(p.code_path || '')} · 最近修改 ${time(p.updated_at)}`:'代码保存在设置中的数据目录下的 codes 文件夹中。'}</span><div class="actions">${p.id&&p.contest_id?'<button class="btn small" data-unlink-contest>取消比赛关联</button>':''}${!localStudy&&p.id&&p.algorithm_id?'<button class="btn small" data-unlink-algorithm>取消算法关联</button>':''}${p.id?'<button class="btn small danger" data-delete-problem>删除题目</button>':''}</div></div>`+cphTestPanel(p);
+    $('.cph-head-actions').insertAdjacentHTML('beforeend',`<button type="button" class="btn small" data-practice-problem ${p.id?'':'disabled'} title="用全部已保存的用例重新练习，不带入原题代码">带用例去试跑${icon('arrow')}</button>`);
+    renderCphCaseTabs();
     bindPlatformPicker(main);
     $('#code-input').value=p.code||'';
     bindSolutions(p);
@@ -1597,7 +1645,13 @@
     $('#line-numbers').style.transform=`translateY(${-area.scrollTop}px)`;scheduleSelectionUpdate();
   }
   function updateCursor(){const a=$('#code-input');if(!a)return;const before=a.value.slice(0,a.selectionStart).split('\n');$('#cursor-status').textContent=`第 ${before.length} 行，第 ${before[before.length-1].length+1} 列 · ${a.value.length.toLocaleString()} 字符`;}
-  function updateSaveState(){const status=$('#save-state');if(!status||!state.editor)return;const dirty=isDirty();const standalone=state.editor.entity?.standalone;status.className=`save-state ${dirty?'dirty':'saved'}`;status.textContent=dirty?'● 有未保存的修改':(standalone?'✓ '+draftSavedLabel:(state.editor.entity.id?'✓ '+editorSavedLabel:'尚未保存'));}
+  function updateSaveState(){
+    const status=$('#save-state');if(!status||!state.editor)return;
+    const dirty=isDirty(),standalone=state.editor.entity?.standalone;
+    status.className=`save-state ${dirty?'dirty':standalone&&!state.editor.hasSavedDraft?'unsaved':'saved'}`;
+    status.textContent=dirty?'● 有未保存的修改':(standalone?playgroundStatus():(state.editor.entity.id?'✓ '+editorSavedLabel:'尚未保存'));
+    if(standalone)updateCphTestsState(dirty);
+  }
   function showEditorError(e){if(localStudy)window.problemDraftRecovery?.flush();const el=$('#editor-error');el.innerHTML=esc(e.message)+(e.existing_id?`<br><button class="text-link" data-open-problem="${esc(e.existing_id)}">打开已有题目 →</button>（当前内容尚未保存）`:'')+(e.status===409&&!e.existing_id?' 请先复制当前代码，再重新打开当前记录查看最新内容。':'');el.scrollIntoView({block:'nearest',behavior:'smooth'});}
   function confirmIndependentCopy(error){
     const dialog=document.createElement('dialog');
@@ -1667,6 +1721,7 @@
       }
       button.disabled=false;button.innerHTML='保存修改 <span aria-hidden="true">↵</span>';
       const saveCases=$('[data-save-cph-tests]');if(saveCases)saveCases.disabled=false;
+      $('[data-practice-problem]').disabled=false;
       const runCurrent=$('[data-run-cph-current]'),runAll=$('[data-run-cph-all]');
       if(runCurrent)runCurrent.disabled=false;if(runAll)runAll.disabled=false;
       const below=main.querySelector('.below-editor');
@@ -2447,6 +2502,7 @@ return `<form id="compiler-settings-form" novalidate><div class="settings-sectio
     else if(t.hasAttribute('data-add-cph-test'))addCphTest();
     else if(t.hasAttribute('data-remove-cph-test'))removeCphTest();
     else if(t.hasAttribute('data-save-cph-tests'))await saveCphTests();
+    else if(t.hasAttribute('data-practice-problem'))await practiceProblem();
     else if(t.hasAttribute('data-run-cph-all'))await runCphTests(true);
     else if(t.hasAttribute('data-run-cph-current'))await runCphTests(false);
     else if(t.hasAttribute('data-stop-cph'))await stopCphTests();

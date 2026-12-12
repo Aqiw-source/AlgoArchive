@@ -1,6 +1,6 @@
 # AlgoArchive · 算法档案
 
-> 当前版本：**2.7.4**。本地版和在线演示都可从右上角打开七章[使用手册](web/manual.html)，本地版支持离线阅读；[快捷键与 Windows 启动入口说明](web/shortcuts.html#windows)另列键盘操作和桌面/开始菜单链接。首页的 Virtual Judge 是第三方网站入口，与本项目无合作关系；请前往该站自行查题或提交。
+> 当前版本：**2.7.5**。本地版和在线演示都可从右上角打开七章[使用手册](web/manual.html)，本地版支持离线阅读；[快捷键与 Windows 启动入口说明](web/shortcuts.html#windows)另列键盘操作和桌面/开始菜单链接。首页的 Virtual Judge 是第三方网站入口，与本项目无合作关系；请前往该站自行查题或提交。
 > 下载与升级说明见下文，具体变更和验证范围见 [CHANGELOG.md](CHANGELOG.md)、[TEST_REPORT.md](TEST_REPORT.md)。
 
 **本地优先的竞赛题解、比赛与算法模板管理工具**
@@ -26,8 +26,8 @@ Windows 用户的数据目录中，不上传、不自动提交。CPH 兼容测�
 临时目录中编译并运行当前代码，退出测试后清理临时产物。
 
 > [!IMPORTANT]
-> 请下载 Release 中的 `AlgoArchive-2.7.4-Windows-x64-Setup.exe` 或
-> `AlgoArchive-2.7.4-Windows-x64.zip`。不要下载 GitHub 自动生成的
+> 请下载 Release 中的 `AlgoArchive-2.7.5-Windows-x64-Setup.exe` 或
+> `AlgoArchive-2.7.5-Windows-x64.zip`。不要下载 GitHub 自动生成的
 > `Source code (zip)` 或 `Source code (tar.gz)`，源码包不包含 Python
 > 运行环境，普通用户解压后无法直接启动。
 
@@ -38,14 +38,20 @@ Windows 用户的数据目录中，不上传、不自动提交。CPH 兼容测�
 
 | 你要做什么 | 在 Release 选择什么 |
 | --- | --- |
-| 安装到 Windows，使用开始菜单和卸载入口 | `AlgoArchive-2.7.4-Windows-x64-Setup.exe`，按向导安装 |
-| 自选目录或使用便携盘 | `AlgoArchive-2.7.4-Windows-x64.zip`，完整解压后双击 `AlgoArchive.exe` |
+| 安装到 Windows，使用开始菜单和卸载入口 | `AlgoArchive-2.7.5-Windows-x64-Setup.exe`，按向导安装 |
+| 自选目录或使用便携盘 | `AlgoArchive-2.7.5-Windows-x64.zip`，完整解压后双击 `AlgoArchive.exe` |
 | 在本机运行 C++ 用例 | 已有可用 g++ 可直接复用；否则另下 MinGW-w64 GCC 8.1.0 x64 POSIX/SEH 工具链，见[配置步骤](#cph-兼容测试) |
 | 修改源码 | GitHub 自动提供的 Source code；需自行准备开发 Python |
 
 前两种都自带 Python。用同名 `.sha256` 核对下载文件：在下载目录运行 `Get-FileHash -Algorithm SHA256 文件名`，对照摘要即可。首次启动后，从程序右上角的手册点「前往创建快捷方式」，再亲自点击「创建快捷方式」。题库与程序目录分开；升级前可在「设置 → 数据管理」创建完整备份。
 
 ## 界面预览
+
+### 带用例去试跑
+
+在题目编辑页点「带用例去试跑」，用原题的所有样例重新练习，练习代码单独保存。详见[代码试跑](#代码试跑)。
+
+[![从第三组用例进入独立练习，保留所有输入和期望输出](docs/screenshots/practice.png)](docs/screenshots/practice.png)
 
 ### 排序和同名题目
 
@@ -65,10 +71,10 @@ Windows 用户的数据目录中，不上传、不自动提交。CPH 兼容测�
 
 ### 首页与本地功能
 
-[![2.7.4 演示首页：114 道题，最近编辑含未指定平台的自编练习](docs/screenshots/dashboard.png)](docs/screenshots/dashboard.png)
+[![演示首页：114 道题，最近编辑含未指定平台的自编练习](docs/screenshots/dashboard.png)](docs/screenshots/dashboard.png)
 
 <details>
-<summary>展开 2.7.4 本地版：补题清单、导入预览与离线手册</summary>
+<summary>展开本地版：补题清单、导入预览与离线手册</summary>
 
 以下截图来自单独创建的示例题库。首页可按比赛查待补题；遇到重复导入时，默认跳过已有题。
 
@@ -162,6 +168,11 @@ VS Code 可能使用另一套编译器或不同的 `-std` 标准。移动工具�
 从侧栏「代码试跑」进入独立工作区，可以快速验证临时 C++ 代码；草稿只在当前
 浏览器保存，不会创建题目或进入题库备份。
 
+想重做一道题时，在题目编辑页的「测试用例」里点「带用例去试跑」。所有已保存的
+输入和期望输出都会复制过去，并保留当前选中的用例。首次练习从空的 C++ 模板开始，
+不带入原题答案。写完点「运行全部」，用 `Ctrl+S` 保存本题的练习草稿。
+再次从原题进入会沿用练习代码、重新带入原题用例。原题、其他题和侧栏的普通试跑草稿互不影响。
+
 如果电脑没有 MinGW，程序会直接显示安装说明和“选择 g++ 编译器”按钮，
 并跳转到编译器设置，不会只返回一条模糊的运行错误。
 
@@ -216,7 +227,7 @@ VS Code 可能使用另一套编译器或不同的 `-std` 标准。移动工具�
 
 发布版提供 Windows x64 安装程序：
 
-1. 运行 `AlgoArchive-2.7.4-Windows-x64-Setup.exe`。
+1. 运行 `AlgoArchive-2.7.5-Windows-x64-Setup.exe`。
 2. 选择“仅为当前用户安装”或“为所有用户安装”。
 3. 在安装目录页自由选择程序位置。
 4. 仅当“仅为我安装”且当前账户尚无配置时，数据目录页才会出现；此处选择的目录会写入配置。

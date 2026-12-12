@@ -19,12 +19,13 @@
     return Response.json(result.body, { status: result.status });
   };
   const demoStorage = new Map();
-  const draftKeys = new Set(["algoarchive.compiler-playground.v1", "algoarchive.playground-code-lock"]);
+  const draftKeys = ["algoarchive.compiler-playground.v1", "algoarchive.playground-code-lock"];
+  const isDraft = key => draftKeys.some(base => key === base || String(key).startsWith(base + ":"));
   // Keep demo drafts in this page's memory, not the installed app or persistent storage.
   const get = Storage.prototype.getItem, set = Storage.prototype.setItem, remove = Storage.prototype.removeItem;
-  Storage.prototype.getItem = function (key) { return draftKeys.has(key) ? demoStorage.get(key) ?? null : get.call(this, key); };
-  Storage.prototype.setItem = function (key, value) { if (draftKeys.has(key)) demoStorage.set(key, String(value)); else set.call(this, key, value); };
-  Storage.prototype.removeItem = function (key) { if (draftKeys.has(key)) demoStorage.delete(key); else remove.call(this, key); };
+  Storage.prototype.getItem = function (key) { return isDraft(key) ? demoStorage.get(key) ?? null : get.call(this, key); };
+  Storage.prototype.setItem = function (key, value) { if (isDraft(key)) demoStorage.set(key, String(value)); else set.call(this, key, value); };
+  Storage.prototype.removeItem = function (key) { if (isDraft(key)) demoStorage.delete(key); else remove.call(this, key); };
   document.addEventListener("DOMContentLoaded", () => {
     document.title = "AlgoArchive · 在线演示";
     document.querySelector(".identity-copy small").textContent = "算法档案 · 演示工作空间";

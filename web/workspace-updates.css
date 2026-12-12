@@ -100,6 +100,38 @@ textarea:focus-visible,
 
 .code-nav-icon { color: #6e5eba; }
 .cph-kicker { color: #6f60b6; }
+.practice-title {
+  color: #4f5dbb;
+  font-size: 16px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.practice-back .back-link { margin: 0 0 16px; }
+.save-state.unsaved, .cph-tests-state.unsaved { color: #65718b; }
+.cph-runner { container: runner / inline-size; }
+.cph-runner-head { align-items: center; gap: 14px; }
+.cph-head-actions { gap: 8px; }
+.cph-head-actions .btn { white-space: nowrap; }
+[data-practice-problem] svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@container runner (max-width: 660px) {
+  .cph-runner-head { flex-direction: column; align-items: stretch; }
+  .cph-head-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cph-head-actions .btn { min-height: 36px; padding-inline: 6px; justify-content: center; }
+}
+@container runner (max-width: 276px) {
+  .cph-head-actions { grid-template-columns: 1fr; }
+}
 .cph-case-tab.active { color: #485ac0; background: #eef0ff; border-color: #ced4fc; }
 .cph-case-tab.active > span { color: #485ac0; }
 .settings-tab.active { color: #485ac0; border-color: #ced4fc; background: #eef0ff; }

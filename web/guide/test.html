@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>配置编译器与运行用例 · AlgoArchive 使用手册</title><link rel="icon" href="../favicon-32.png"><link rel="stylesheet" href="../manual.css?v=handbook-2.7.4"></head>
+<title>配置编译器与运行用例 · AlgoArchive 使用手册</title><link rel="icon" href="../favicon-32.png"><link rel="stylesheet" href="../manual.css?v=handbook-2.7.5"></head>
 <body><a class="skip" href="#main">跳到正文</a><header class="topbar"><div class="shell bar-inner">
   <a class="brand" href="../manual.html"><span class="brand-mark"><svg class="icon" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="m5.5 6.5 5 5-5 5M12 17h6"/></svg></span>AlgoArchive</a>
   <nav class="topnav" aria-label="手册导航"><a href="../manual.html" aria-current="page">使用手册</a><a href="../shortcuts.html">快捷方式</a></nav>
@@ -13,6 +13,7 @@
 <a href="#topic-1">找到真正用于编译的 g++.exe</a>
 <a href="#topic-2">在设置里保存并验证</a>
 <a href="#topic-3">用一组小数据验证整个流程</a>
+<a href="#practice">用原题的样例重新练习</a>
 <a href="#topic-4">按现象排查</a>
 <a href="#topic-5">让 VS Code 与 AlgoArchive 使用同一个编译器</a>
 <a href="#topic-6">把一次错误保留下来做回归用例</a>
@@ -40,6 +41,9 @@ int main() {
 <ol><li>第一组输入填 <code>2 3</code>，期望输出填 <code>5</code>，运行当前用例。查看实际输出是否为 <code>5</code>。</li>
 <li>再添加一组：输入 <code>-2 2</code>，期望输出 <code>0</code>，运行全部。两组均通过，就验证了编译、读入、运行和输出比较。</li>
 <li>在正式题目的编辑页，点「保存用例」可供下次复测；已有的 CPH 用例可从 <code>.prob</code> 文件导入。</li></ol>
+<h2 id="practice">用原题的样例重新练习</h2>
+<p>打开题目编辑页，在「测试用例」中点「带用例去试跑」。如果刚改过用例，请先点「保存用例」。所有输入和期望输出都会复制过去，当前选中的用例保持不变。第一次只显示 C++ 初始模板，不会带入原题答案。</p>
+<p>写好新代码后点「运行全部」。按 <kbd>Ctrl</kbd> + <kbd>S</kbd> 只保存这道题的练习草稿。刷新会恢复已保存的草稿；从原题再次进入会沿用练习代码并重新带入原题用例。「清空草稿」只重置本题练习，原题和侧栏的普通试跑草稿都不受影响。</p>
 <h2 id="topic-4">按现象排查</h2>
 <dl><dt>显示「未找到 C++ 编译器」</dt><dd>核对填的是 <code>g++.exe</code> 文件本身。优先填写绝对路径；如果刚修改过系统 PATH，请重启本地程序再检查。</dd>
 <dt>能找到 g++，但编译提示缺少 cc1plus、库或 DLL</dt><dd>不要单独复制 g++.exe。重新完整解压工具链，保留 bin、lib、libexec 等目录的相对位置，再运行能力检查。</dd>
@@ -57,4 +61,4 @@ g++ --version</code></pre><p>已有绝对路径时，也可以单独验证它是
 
 <h2 id="topic-6">把一次错误保留下来做回归用例</h2>
 <p>保留加法程序的前两组数据，再做一次能识别错误的实验。临时把 <code>a + b</code> 改为 <code>a - b</code>，用输入 <code>2 3</code> 运行。实际输出应成为 <code>-1</code>，与期望的 <code>5</code> 不同。恢复加法并重新运行，结果应再次一致。</p><p>正式做题时，把触发问题的最小输入加到题目测试区，再保存用例。这样以后重构代码时，可以一键把原样例与反例一起运行。</p>
-<nav class="pager" aria-label="章节导航"><a rel="prev" href="import.html">‹ 上一章：批量导入与重复提醒</a><a rel="next" href="backup.html">下一章：备份、恢复与启动问题 ›</a></nav></article></div></main><footer class="shell footer"><span><b>AlgoArchive</b> / 使用手册</span><a href="https://aqiw-source.github.io/AlgoArchive/" target="_blank" rel="noopener noreferrer">在线演示</a><a href="https://github.com/Aqiw-source/AlgoArchive/releases/latest" target="_blank" rel="noopener noreferrer">下载本地版</a></footer><script src="../manual.js?v=handbook-2.7.4" defer></script></body></html>
+<nav class="pager" aria-label="章节导航"><a rel="prev" href="import.html">‹ 上一章：批量导入与重复提醒</a><a rel="next" href="backup.html">下一章：备份、恢复与启动问题 ›</a></nav></article></div></main><footer class="shell footer"><span><b>AlgoArchive</b> / 使用手册</span><a href="https://aqiw-source.github.io/AlgoArchive/" target="_blank" rel="noopener noreferrer">在线演示</a><a href="https://github.com/Aqiw-source/AlgoArchive/releases/latest" target="_blank" rel="noopener noreferrer">下载本地版</a></footer><script src="../manual.js?v=handbook-2.7.5" defer></script></body></html>

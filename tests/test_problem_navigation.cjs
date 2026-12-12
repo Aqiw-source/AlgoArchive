@@ -135,6 +135,10 @@ async function main(){
     const associationSaved=page.waitForResponse(r=>r.request().method()==='PUT' && r.url().endsWith('/api/problems/'+problems[0].id));
     await page.locator('#save-problem').click();
     assert.deepEqual((await (await associationSaved).json()).problem.contest_ids,[contest.id,other.id]);
+    // The PUT completes before the editor refreshes its list and clears the leave guard.
+    await page.locator('#save-problem:not([disabled])').waitFor();
+    await page.getByText('题目、代码与测试用例已保存。',{exact:true}).waitFor();
+    assert.deepEqual(dialogs,[],'saving the contest membership must not trigger a discard prompt');
     for(const [route,expected] of [['problems',contest.id],['contest/'+other.id,other.id]]){
       await go(route);
       const badge=page.locator(`[data-problem-preview="${problems[0].id}"] .contest-relation`);
