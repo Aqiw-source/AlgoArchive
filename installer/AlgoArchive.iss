@@ -1,7 +1,7 @@
 #define MyAppName "算法档案"
 #define MyAppEnglishName "AlgoArchive"
 #ifndef MyAppVersion
-  #define MyAppVersion "2.7.5"
+  #define MyAppVersion "2.7.6"
 #endif
 #define MyAppPublisher "Aqiw"
 #define MyAppExeName "AlgoArchive.exe"
@@ -46,6 +46,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#MyAppPackageRoot}\app.py"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#MyAppPackageRoot}\archive_console.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MyAppPackageRoot}\cph_runner.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MyAppPackageRoot}\run.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MyAppPackageRoot}\AlgoArchive.exe"; DestDir: "{app}"; Flags: ignoreversion

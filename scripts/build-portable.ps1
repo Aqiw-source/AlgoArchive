@@ -34,6 +34,7 @@ if (-not (Test-Path -LiteralPath $LauncherPath -PathType Leaf)) {
 
 $requiredFiles = @(
     "app.py",
+    "archive_console.py",
     "cph_runner.py",
     "run.py",
     "AlgoArchive.exe",

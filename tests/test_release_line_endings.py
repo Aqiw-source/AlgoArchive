@@ -13,7 +13,7 @@ from app import APP_VERSION
 PROJECT = Path(__file__).resolve().parents[1]
 POWERSHELL = shutil.which("pwsh") or shutil.which("powershell")
 REQUIRED = (
-    "app.py", "cph_runner.py", "run.py", "AlgoArchive.exe",
+    "app.py", "archive_console.py", "cph_runner.py", "run.py", "AlgoArchive.exe",
     "start.bat", "自检.bat", "self_check.py", "web/index.html", "web/app.js",
     "web/style.css", "web/codex-theme.css", "web/mobile.css",
     "web/manual.html", "web/manual.css", "web/workspace-updates.css", "web/sidebar-art.png", "web/sidebar-art-blended.webp",

@@ -22,6 +22,7 @@ def main():
     print(f"算法档案生产自检 / AlgoArchive {app.APP_VERSION}", flush=True)
     required_files = (
         "app.py",
+        "archive_console.py",
         "cph_runner.py",
         "run.py",
         "AlgoArchive.exe",

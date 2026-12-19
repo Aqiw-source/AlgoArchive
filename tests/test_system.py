@@ -807,7 +807,7 @@ class SystemTests(unittest.TestCase):
 
         self.assertNotIn('"GET /api/state HTTP/1.1" 200', log_text)
 
-    def test_mutations_and_failed_requests_remain_visible_in_console_log(self):
+    def test_disk_log_omits_successful_writes_but_preserves_errors(self):
         self.request(
             "PUT",
             "/api/profile",
@@ -818,7 +818,7 @@ class SystemTests(unittest.TestCase):
         log_path = self.config_path.parent / "logs" / "algoarchive.log"
         log_text = log_path.read_text(encoding="utf-8")
 
-        self.assertIn('"PUT /api/profile HTTP/1.1" 200', log_text)
+        self.assertNotIn('"PUT /api/profile HTTP/1.1" 200', log_text)
         self.assertIn('"GET /api/not-found HTTP/1.1" 404', log_text)
 
     def test_concurrent_duplicate_add_has_one_winner(self):

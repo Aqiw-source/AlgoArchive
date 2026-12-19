@@ -19,6 +19,7 @@ try {
     $entries = @($archive.Entries | ForEach-Object { $_.FullName.Replace("\", "/") })
     $required = @(
         "app.py",
+        "archive_console.py",
         "cph_runner.py",
         "run.py",
         "AlgoArchive.exe",

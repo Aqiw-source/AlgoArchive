@@ -1,4 +1,4 @@
-算法档案 · AlgoArchive 2.7.5
+算法档案 · AlgoArchive 2.7.6
 
 一道题保存多种解法：打开题目，点击“添加代码”，填写方案名称后输入源码。
 点击方案标签切换，也可以在标签上按左右方向键，按 Ctrl+S 保存全部修改。各份代码可独立选择语言，
@@ -14,7 +14,7 @@ GitHub：https://github.com/Aqiw-source/AlgoArchive
 
 一、安装与启动
 
-安装版：运行 AlgoArchive-2.7.5-Windows-x64-Setup.exe。安装程序可选择是否创建
+安装版：运行 AlgoArchive-2.7.6-Windows-x64-Setup.exe。安装程序可选择是否创建
 桌面快捷方式，默认不勾选。仅当选择“仅为我安装”且当前账户没有配置时，向导才显示数据目录
 页，并会把选择的目录写入配置。
 
@@ -22,7 +22,7 @@ GitHub：https://github.com/Aqiw-source/AlgoArchive
 默认目录；已有 %USERPROFILE%\AlgoArchive\config.json 时安装器不会覆盖配置。
 需要更换目录时，请启动程序并在“设置 → 数据管理”迁移。
 
-请下载 AlgoArchive-2.7.5-Windows-x64.zip，不要下载 GitHub 自动生成的
+请下载 AlgoArchive-2.7.6-Windows-x64.zip，不要下载 GitHub 自动生成的
 Source code (zip)。源码包不含 Python 运行环境，不能直接双击启动。
 
 便携版：完整解压 ZIP 后双击 AlgoArchive.exe。普通启动不会创建或恢复快捷方式；
@@ -40,6 +40,18 @@ Source code (zip)。源码包不含 Python 运行环境，不能直接双击启�
 
 使用期间请保留启动窗口。关闭窗口、按 Ctrl+C，或在“设置 → 关于与诊断”
 点击“退出算法档案”都可以停止服务。关闭普通浏览器标签页不会结束本地服务。
+
+启动终端：输入编号后按回车。
+  [1] 查看操作记录    [2] 回退操作
+  [3] 打开网页        [4] 退出程序
+  [5] 清空终端（保留操作记录）
+回退记录只存内存，最多 15 次，快照预算 32 MiB，超限从最早一条开始淘汰。
+数据库超过 64 MiB 或单次快照超限时，程序会提示本次不能回退，仍可保存。
+选 2，输入要回到哪一步之前的编号。核对将撤销的全部步骤后，直接按回车确认；
+输入 0 回车取消。回退完成后请刷新网页。退出、恢复备份或迁移会清空记录。
+只在实际回退时生成临时 ZIP，保留最近一份，退出清理，异常关闭后下次启动时补清理。
+需要长期保留时，请手动创建备份。
+未保存的编辑、浏览器试跑草稿、编译器与浏览器设置、系统操作不参与回退。
 
 如果页面显示无法连接，请确认启动窗口仍在运行。需要时，在完整安装目录双击
 AlgoArchive.exe，或在该目录打开 PowerShell 并运行 .\start.bat；保留启动窗口，
@@ -211,8 +223,7 @@ CPH 原作者：Divyanshu Agrawal
 日志默认位于：
 %USERPROFILE%\AlgoArchive\logs\algoarchive.log
 
-日志轮转大小约 1 MiB，保留 3 个旧文件。日志仅显示启动、写操作、错误和异常，
-隐藏成功静态资源与状态轮询；不记录题目源码、数据库内容或完整请求体。
+诊断文件只记录警告和错误，不记录成功的操作请求。单文件约 256 KiB，最多再保留一份轮转文件。
 
 “设置 → 关于与诊断”显示版本、实际服务地址、数据目录、配置文件、数据库版本
 和日志路径，并可打开日志目录。
@@ -233,7 +244,7 @@ python -X utf8 -m unittest discover -s tests -v
 node --check web/app.js
 
 构建便携 ZIP 和安装程序：
-.\scripts\build-release.ps1 -Version 2.7.5
+.\scripts\build-release.ps1 -Version 2.7.6
 
 构建产物位于 dist，并生成 SHA-256 校验文件。发布包检查不会包含真实数据库、
 用户代码、头像、runtime.lock、旧快捷方式、tests、缓存或备份。

@@ -35,6 +35,7 @@ from urllib.request import urlopen
 import uuid
 import webbrowser
 
+from archive_console import OperationHistory, Terminal
 from cph_runner import (
     CPP_STANDARDS,
     CppTestRunner,
@@ -45,7 +46,7 @@ from cph_runner import (
 )
 
 
-APP_VERSION = "2.7.5"
+APP_VERSION = "2.7.6"
 CARD_COLORS = ("blue", "cyan", "green", "amber", "rose", "violet")
 SIDEBAR_ART_IMAGES = ("debug", "thinking", "celebration")
 ROOT = Path(__file__).resolve().parent
@@ -1029,6 +1030,7 @@ class Repository:
         self.avatar_dir = self.data_dir / "avatar"
         self.avatar_dir.mkdir(exist_ok=True)
         self.lock = threading.RLock()
+        self.before_file_change = None
         self._import_preview_key = secrets.token_bytes(32)
         self.maintenance = False
         self._migration_owner = None
@@ -1449,6 +1451,25 @@ class Repository:
     def backup_directory(self):
         return self.data_dir.parent / "backups"
 
+    def _undo_prefix(self):
+        # Libraries in sibling directories may share the same backup directory.
+        identity = os.path.normcase(str(self.data_dir)).encode("utf-8")
+        return f"AlgoArchive-undo-{hashlib.sha256(identity).hexdigest()[:16]}-"
+
+    def _undo_archives(self):
+        prefix = self._undo_prefix()
+        return [p for p in self.backup_directory().glob(prefix + "*.zip")
+                if re.fullmatch(r"\d{8}-\d{6}-\d{6}\.zip", p.name[len(prefix):])
+                and not p.is_symlink() and p.is_file()]
+
+    def discard_undo_archives(self, keep=None):
+        for path in self._undo_archives():
+            if path.name != keep:
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    print("临时回退包正被占用，将在下次启动时重试清理。", file=sys.stderr)
+
     def _prune_backups(self, keep=20):
         backups = sorted(
             self.backup_directory().glob("AlgoArchive-backup-*.zip"),
@@ -1458,13 +1479,14 @@ class Repository:
         for old in backups[keep:]:
             old.unlink(missing_ok=True)
 
-    def create_backup(self):
+    def create_backup(self, *, temporary_undo=False):
         with self.lock:
             self._ready()
             backup_dir = self.backup_directory()
             backup_dir.mkdir(parents=True, exist_ok=True)
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-            name = f"AlgoArchive-backup-{stamp}.zip"
+            prefix = self._undo_prefix() if temporary_undo else "AlgoArchive-backup-"
+            name = f"{prefix}{stamp}.zip"
             destination = backup_dir / name
             staging = Path(
                 tempfile.mkdtemp(prefix=".algoarchive-backup-", dir=str(self.data_dir.parent))
@@ -1524,7 +1546,8 @@ class Repository:
                 raise
             finally:
                 shutil.rmtree(staging, ignore_errors=True)
-            self._prune_backups()
+            if not temporary_undo:
+                self._prune_backups()
             return {
                 "name": name,
                 "path": str(destination),
@@ -1536,12 +1559,16 @@ class Repository:
             }
 
     def list_backups(self):
+        with self.lock:
+            return self._list_backups_locked()
+
+    def _list_backups_locked(self):
         backup_dir = self.backup_directory()
         if not backup_dir.exists():
             return []
         items = []
         for path in sorted(
-            backup_dir.glob("AlgoArchive-backup-*.zip"),
+            [*backup_dir.glob("AlgoArchive-backup-*.zip"), *self._undo_archives()],
             key=lambda item: item.stat().st_mtime,
             reverse=True,
         ):
@@ -1650,7 +1677,7 @@ class Repository:
         with self.lock:
             return self._restore_backup_locked(name, confirmed)
 
-    def _restore_backup_locked(self, name, confirmed=False):
+    def _restore_backup_locked(self, name, confirmed=False, *, rewind=None):
         self._ready()
         if confirmed is not True:
             raise AppError("恢复备份会覆盖当前数据，请再次确认", 400, "confirmation_required")
@@ -1681,6 +1708,9 @@ class Repository:
                 raise AppError("备份清单必须是 JSON 对象", 400, "backup_invalid")
             if manifest.get("format") != 1:
                 raise AppError("备份格式不受支持", 400, "backup_incompatible")
+            if rewind is not None:
+                # Only the local terminal supplies a patch, applied to a fresh safety copy.
+                rewind(staging)
             # Migrate the restored staging copy before swapping it into the live
             # connection, so old backups become usable without a restart.
             upgrader = Repository(staging, acquire_lock=False)
@@ -1692,7 +1722,7 @@ class Repository:
                     400,
                     "backup_invalid",
                 )
-            current_backup = self.create_backup()
+            current_backup = self.create_backup() if rewind is None else {"name": name}
             with self.lock:
                 previous_platform_orders = self._platform_orders()
                 with closing(sqlite3.connect(str(rollback_database))) as rollback:
@@ -1973,6 +2003,8 @@ class Repository:
         try:
             for op in self.db.execute("SELECT * FROM pending_files ORDER BY id").fetchall():
                 path = self._path(op["path"])
+                if self.before_file_change:
+                    self.before_file_change(path)
                 if op["action"] == "write":
                     temp = path.with_name(path.name + ".pending")
                     with temp.open("wb") as stream:
@@ -2001,6 +2033,8 @@ class Repository:
 
     def _write_avatar_file(self, raw, extension):
         target = self.avatar_dir / f"avatar{extension}"
+        if self.before_file_change:
+            self.before_file_change(target)
         temp = target.with_name(target.name + ".pending")
         try:
             with temp.open("wb") as stream:
@@ -2017,6 +2051,8 @@ class Repository:
         for path in self.avatar_dir.glob("avatar.*"):
             relative = path.relative_to(self.data_dir).as_posix()
             if relative != keep:
+                if self.before_file_change:
+                    self.before_file_change(path)
                 path.unlink(missing_ok=True)
 
     def _migrate_profile_avatar(self):
@@ -3552,6 +3588,7 @@ class LocalServer(ThreadingHTTPServer):
             config if config is not None else load_user_config(self.config_path)
         )
         self.csrf_token = secrets.token_urlsafe(32)
+        self.history = None
         self.user_name = getpass.getuser()
         self.project_id = hashlib.sha256(str(repo.data_dir).encode("utf-8")).hexdigest()
         self.started_at = time.time()
@@ -3575,22 +3612,27 @@ class LocalServer(ThreadingHTTPServer):
         stream_handler.setFormatter(formatter)
         file_handler = RotatingFileHandler(
             self.log_path,
-            maxBytes=1024 * 1024,
-            backupCount=3,
+            maxBytes=256 * 1024,
+            backupCount=1,
             encoding="utf-8",
         )
+        file_handler.setLevel(logging.WARNING)
         file_handler.setFormatter(formatter)
         self.logger.addHandler(stream_handler)
         self.logger.addHandler(file_handler)
 
     def server_close(self):
+        # Wait for request threads before releasing the session snapshots.
+        super().server_close()
+        if self.history is not None:
+            self.history.close()
+            self.history = None
         logger = getattr(self, "logger", None)
         if logger is not None:
             for handler in list(logger.handlers):
                 handler.flush()
                 handler.close()
                 logger.removeHandler(handler)
-        super().server_close()
 
     @property
     def local_address(self):
@@ -3886,11 +3928,13 @@ class RequestHandler(BaseHTTPRequestHandler):
         # Run/stop need independent threads; persistent mutations share the migration barrier.
         if mutation and path != "/api/problems/import/preview" and not path.endswith(("/run", "/run/stop")):
             with self.server.repo.lock:
+                # A terminal rollback may have invalidated the page while this write waited.
+                self._guard(True)
                 self.server.repo._ready()
-                return self._dispatch_request()
+                return self._dispatch_request(history=self.server.history)
         return self._dispatch_request()
 
-    def _dispatch_request(self):
+    def _dispatch_request(self, history=None):
         path = urlsplit(self.path).path
         repo = self.server.repo
         if self.command in {"GET", "HEAD"}:
@@ -3985,6 +4029,13 @@ class RequestHandler(BaseHTTPRequestHandler):
                 upload.unlink(missing_ok=True)
             return self._json({"backup": backup}, 201)
         body = self._body()
+        if history:
+            with history.record(self.command, path, body):
+                return self._mutate(path, body)
+        return self._mutate(path, body)
+
+    def _mutate(self, path, body):
+        repo = self.server.repo
         if self.command == "PUT" and path == "/api/settings/sidebar-art":
             return self._json({"sidebar_art": repo.update_sidebar_art(body)})
         if self.command == "PUT" and path == "/api/settings/browser":
@@ -4359,7 +4410,17 @@ def _run_server(args, directory_lock):
         raise RuntimeError("无法建立本地服务，请检查系统端口设置")
     address = f"http://127.0.0.1:{server.server_address[1]}"
     directory_lock.set_port(server.server_address[1])
-    print(f"AlgoArchive {APP_VERSION}\n本地地址: {address}\n数据目录: {repo.data_dir}\n关闭此窗口或按 Ctrl+C 停止服务。", flush=True)
+    repo.discard_undo_archives()
+    terminal = None
+    if sys.stdin and sys.stdout and sys.stdin.isatty() and sys.stdout.isatty():
+        server.history = OperationHistory(server)
+        terminal = Terminal(server, APP_VERSION, launch_browser)
+        for handler in server.logger.handlers:
+            if type(handler) is logging.StreamHandler:
+                handler.setLevel(logging.WARNING)
+        threading.Thread(target=terminal.run, name="terminal", daemon=True).start()
+    else:
+        print(f"AlgoArchive {APP_VERSION}\n本地地址: {address}\n数据目录: {repo.data_dir}\n关闭此窗口或按 Ctrl+C 停止服务。", flush=True)
     if not args.no_browser:
         threading.Timer(
             0.5,
@@ -4370,6 +4431,8 @@ def _run_server(args, directory_lock):
     except KeyboardInterrupt:
         print("\n正在关闭本地服务…", flush=True)
     finally:
+        if terminal:
+            terminal.stop()
         server.server_close()
         repo.close()
     return 0
