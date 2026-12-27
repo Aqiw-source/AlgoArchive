@@ -2,11 +2,6 @@
   --primary: #5263e9;
   --primary-dark: #3c4fd0;
   --primary-soft: #eef0ff;
-  --purple: #8b5cf6;
-  --cyan: #0891b2;
-  --success: #16815d;
-  --amber: #c27519;
-  --rose: #c9466d;
   --bg: #f7f8fc;
   --line: #e5e8f1;
 }
@@ -200,7 +195,6 @@ textarea:focus-visible,
 .sidebar-art-arrow:hover { color: #3a4c85; background: #fff; }
 .sidebar-art-arrow:disabled { opacity: .5; cursor: wait; }
 .sidebar-art-arrow svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; }
-.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .sidebar-art-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 0; margin: 20px 0; border: 0; }
 .sidebar-art-choices legend { margin-bottom: 12px; color: #677086; font-size: 12px; }

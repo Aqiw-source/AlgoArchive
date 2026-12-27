@@ -526,7 +526,7 @@ node --test tests/test_demo.cjs
 Windows CI 并行运行后端与浏览器回归；仅改 README、截图、变更日志或发布说明时，
 先检查下载文件名、许可说明和本地链接，再构建便携包并检查发布包隐私。发版会等待
 两组完整回归通过后，再构建安装程序和便携包。
-版本号、安装器元数据和 Release 标签应在发布时保持一致。
+版本号、安装器元数据和 Release 标签应在发布时保持一致。`.github/release-notes/` 只保留当前版本的发布说明，文件名为 `<版本号>.md`（不带 `v`）。历史版本请查阅 [GitHub Releases](https://github.com/Aqiw-source/AlgoArchive/releases) 或 [更新日志](CHANGELOG.md)。
 
 ## 当前验证状态
 

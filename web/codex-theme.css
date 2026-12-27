@@ -1,7 +1,6 @@
 :root {
   --bg: #f6f8ff;
   --paper: #ffffff;
-  --rail: #eef2fb;
   --sidebar: #fbfcff;
   --ink: #111a3a;
   --muted: #68718c;
@@ -10,13 +9,8 @@
   --primary: #0baa6d;
   --primary-dark: #078557;
   --primary-soft: #e6f8ef;
-  --blue: #2e78f0;
   --red: #ee4d6d;
-  --purple: #7b59df;
   --shadow: 0 14px 36px #20305c12;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
   font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
   color: var(--ink);
   font-size: 14px;
@@ -212,31 +206,6 @@ textarea:focus-visible {
 .workspace-nav a.active .nav-count {
   color: #666863;
   background: #dededb;
-}
-
-.sidebar-note {
-  margin-top: auto;
-  padding: 14px 11px 0;
-  border-top: 1px solid var(--line);
-  color: #858681;
-  font-size: 10.5px;
-}
-
-.sidebar-note strong {
-  font-size: 11px;
-  font-weight: 550;
-}
-
-.sidebar-note p {
-  margin: 9px 0;
-  color: #92938e;
-  font-size: 10.5px;
-  line-height: 1.8;
-}
-
-.sidebar-note small {
-  color: #aaa9a4;
-  font-size: 9px;
 }
 
 .profile-avatar {
@@ -1149,51 +1118,6 @@ body.card-dragging * {
   font-size: 9.5px;
 }
 
-.editor-hint {
-  color: #a0a19c;
-  font-size: 9px;
-}
-
-.editor-tab-hint {
-  color: #8f918b;
-  font-size: 9.5px;
-}
-
-.editor-shortcut {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 5px 8px;
-  color: #4f625d;
-  background: #f1f7f4;
-  border: 1px solid #c8dbd5;
-  border-radius: 8px;
-  box-shadow: 0 1px 2px #2f6d5d12;
-  font-size: 10.5px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.editor-shortcut kbd {
-  min-width: 23px;
-  padding: 3px 5px;
-  color: #464842;
-  background: #fff;
-  border: 1px solid #ced8d4;
-  border-bottom-color: #c5c6c0;
-  border-radius: 5px;
-  box-shadow: 0 1px 0 #c9cac5;
-  font: 650 9.5px/1.25 "Cascadia Code", Consolas, "Courier New", monospace;
-  text-align: center;
-}
-
-.editor-shortcut b {
-  margin-left: 4px;
-  color: #346c62;
-  font-size: 10.5px;
-  font-weight: 700;
-}
-
 .code-editor {
   min-height: 380px;
   height: 54vh;
@@ -1435,50 +1359,6 @@ dialog:has(#contest-form) {
   grid-column: 1 / -1;
 }
 
-.platform-presets {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  margin-top: -3px;
-}
-
-.platform-presets > span {
-  margin-right: 2px;
-  color: #a0a19c;
-  font-size: 9.5px;
-}
-
-.platform-presets button {
-  min-height: 29px;
-  padding: 4px 9px 4px 5px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: #646660;
-  background: #fafaf8;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  font-size: 10px;
-}
-
-.platform-presets button:hover {
-  color: #2e302d;
-  background: #f2f3f0;
-  border-color: #d6d7d2;
-}
-
-.preset-icon {
-  width: 18px;
-  height: 18px;
-  display: grid;
-  place-items: center;
-  border-radius: 4px;
-  font-size: 7px;
-  font-weight: 700;
-}
-
 .contest-form .error-text {
   grid-column: 1 / -1;
   margin-top: -4px;
@@ -1664,19 +1544,6 @@ dialog:has(.problem-code-preview) {
 
 .nav-count {
   font-size: 10px;
-}
-
-.sidebar-note {
-  font-size: 11.5px;
-}
-
-.sidebar-note strong {
-  font-size: 12px;
-}
-
-.sidebar-note p,
-.sidebar-note small {
-  font-size: 11px;
 }
 
 .workspace-tab {
@@ -2003,7 +1870,6 @@ td {
   }
 
   .nav-label,
-  .sidebar-note,
   .nav-divider {
     display: none;
   }
@@ -2107,23 +1973,6 @@ td {
 
   .contest-form-grid .field.full {
     grid-column: auto;
-  }
-
-  .platform-presets {
-    grid-column: auto;
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    overflow: visible;
-    padding-bottom: 0;
-  }
-
-  .platform-presets > span {
-    grid-column: 1 / -1;
-  }
-
-  .platform-presets button {
-    width: 100%;
-    justify-content: center;
   }
 
   .contest-form .modal-actions .btn {
@@ -2269,10 +2118,7 @@ body,
 }
 
 .identity-copy small,
-.nav-label,
-.sidebar-note,
-.sidebar-note p,
-.sidebar-note small {
+.nav-label {
   color: #7b849e;
 }
 
@@ -2761,9 +2607,7 @@ tbody tr:nth-child(6n) .number-box {
 }
 
 .field small,
-.profile-upload small,
-.editor-hint,
-.editor-tab-hint {
+.profile-upload small {
   color: #828ba4;
 }
 
@@ -2789,18 +2633,6 @@ tbody tr:nth-child(6n) .number-box {
   outline: 2px solid #0baa6d1c;
 }
 
-.editor-shortcut {
-  color: #0a7d58;
-  background: #eaf9f2;
-  border-color: #bfe7d7;
-}
-
-.editor-shortcut kbd {
-  color: #25324f;
-  border-color: #cbd7e7;
-}
-
-.editor-shortcut b,
 .save-state.saved {
   color: #0a9665;
 }
@@ -5184,7 +5016,6 @@ td {
 
 .platform-badge .platform-mark.has-logo,
 .platform-icon.has-logo,
-.preset-icon.has-logo,
 .platform-stat-mark {
   background: #fff;
   box-shadow: inset 0 0 0 1px #dfe3e8;
@@ -5196,10 +5027,6 @@ td {
 }
 
 .platform-icon.has-logo {
-  padding: 2px;
-}
-
-.preset-icon.has-logo {
   padding: 2px;
 }
 

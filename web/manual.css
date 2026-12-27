@@ -117,7 +117,7 @@ kbd { display: inline-block; color: #344440; background: #f6f8f6; border: 1px so
 .article li { padding-left: .25em; }
 .article li::marker { font-weight: 700; color: #96572c; }
 .article li+li { margin-top: .3rem; }
-.article aside,.related { padding: 13px 17px; border-left: 3px solid #df995f; background: #fff6e9; border-radius: 0 7px 7px 0; }
+.article aside { padding: 13px 17px; border-left: 3px solid #df995f; background: #fff6e9; border-radius: 0 7px 7px 0; }
 .article aside b { margin-right: .4em; }
 .article dt { font-weight: 700; margin-top: .8rem; }
 .article dd { color: var(--muted); }
