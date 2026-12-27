@@ -20,7 +20,7 @@ jobs:
       full_layout: ${{ steps.classify.outputs.full_layout }}
       docs_only: ${{ steps.classify.outputs.docs_only }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
       - name: Classify changed files
@@ -45,8 +45,8 @@ jobs:
        (needs.changes.outputs.docs_only == 'true' && needs.regression.result == 'skipped'))
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Check documentation links, notices, and current downloads
