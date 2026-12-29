@@ -38,7 +38,6 @@ def describe(db, method, path, body):
         return f"批量导入 · {len(rows) if isinstance(rows, list) else 0} 题"
     fixed = {
         "profile": "修改个人资料",
-        "settings/sidebar-art": "修改侧栏插画",
         "problems/order": "调整全部题目顺序",
         "contests/order": "调整比赛顺序",
         "algorithms/order": "调整算法分类顺序",
@@ -157,6 +156,18 @@ class OperationHistory:
             self.clear("已恢复备份或迁移题库，原操作记录已清空。")
             return
         repo = self.repo
+        if method == "PUT" and path == "/api/settings/sidebar-art":
+            # The caller holds repo.lock. Accept our preference write without
+            # masking an earlier untracked edit or another connection's write.
+            before = self._revision()
+            try:
+                yield
+            finally:
+                # The preference may have committed before a client disconnect.
+                after = self._revision()
+                if self.revision == before and after[1] == before[1]:
+                    self.revision = after
+            return
         label = describe(repo.db, method, path, body)
         if not label:
             yield

@@ -50,6 +50,49 @@ class TerminalTests(unittest.TestCase):
             "code": "int main() {}", "tests": [{"input": "1", "output": "2"}],
         })["problem"]
 
+    def test_sidebar_preferences_do_not_consume_history_or_rewind_with_problems(self):
+        original = self.problem()
+        with self.repo.lock:
+            notices = list(self.history.notices)
+        with patch("archive_console.snapshot_blocks") as snapshot:
+            for index in range(18):
+                art = {"image": ("debug", "thinking", "celebration")[index % 3], "hidden": bool(index % 2)}
+                self.assertEqual(self.write("PUT", "settings/sidebar-art", art)["sidebar_art"], art)
+            snapshot.assert_not_called()
+        self.assertEqual([n for n, _ in self.history.entries()], [1])
+        self.assertEqual(list(self.history.notices), notices)
+        self.write("PUT", "problems/" + original["id"], {**original, "code": "int main() {return 1;}"})
+        self.assertEqual([n for n, _ in self.history.entries()], [1, 2])
+        current = {"image": "thinking", "hidden": False}
+        self.write("PUT", "settings/sidebar-art", current)
+        self.history.undo(2, 2)
+        self.assertEqual(self.repo.get_problem(original["id"]), original)
+        self.assertEqual(self.repo.get_sidebar_art(), current)
+        self.write("PUT", "settings/sidebar-art", art)
+        self.history.undo(1, 1)
+        self.assertFalse(self.repo.state()["problems"])
+        self.assertEqual(self.repo.get_sidebar_art(), art)
+
+    def test_sidebar_disconnect_after_commit_keeps_previous_undo(self):
+        self.problem()
+        art = {"image": "celebration", "hidden": True}
+        with self.repo.lock, self.assertRaises(BrokenPipeError):
+            with self.history.record("PUT", "/api/settings/sidebar-art", art):
+                self.repo.update_sidebar_art(art)
+                raise BrokenPipeError()
+        self.history.undo(1, 1)
+        self.assertFalse(self.repo.state()["problems"])
+        self.assertEqual(self.repo.get_sidebar_art(), art)
+
+    def test_sidebar_write_does_not_mask_untracked_changes(self):
+        self.problem()
+        with self.repo.lock, self.repo.db:
+            self.repo.db.execute("UPDATE problems SET name='outside history'")
+        self.write("PUT", "settings/sidebar-art", {"image": "debug", "hidden": True})
+        with self.assertRaises(ValueError):
+            self.history.undo(1, 1)
+        self.assertEqual(self.repo.state()["problems"][0]["name"], "outside history")
+
     def test_undo_across_language_change_and_deletion(self):
         original = self.problem()
         path = "problems/" + original["id"]

@@ -1745,8 +1745,12 @@ class Repository:
                 rewind(staging)
             # Migrate the restored staging copy before swapping it into the live
             # connection, so old backups become usable without a restart.
-            upgrader = Repository(staging, acquire_lock=False)
-            upgrader.close()
+            with closing(Repository(staging, acquire_lock=False)) as upgrader:
+                # Terminal undo keeps the current artwork; ZIP restores use the backup's preference.
+                if rewind is not None:
+                    art = self.get_sidebar_art()
+                    if upgrader.get_sidebar_art() != art:
+                        upgrader.update_sidebar_art(art)
             state = inspect_data_directory(staging)
             if state["state"] != "valid":
                 raise AppError(
