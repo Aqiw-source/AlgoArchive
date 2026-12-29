@@ -46,9 +46,10 @@ from cph_runner import (
 )
 
 
-APP_VERSION = "2.7.6"
+APP_VERSION = "2.8.0"
 CARD_COLORS = ("blue", "cyan", "green", "amber", "rose", "violet")
-SIDEBAR_ART_IMAGES = ("debug", "thinking", "celebration")
+DEFAULT_SIDEBAR_ART = "library"
+SIDEBAR_ART_IMAGES = (DEFAULT_SIDEBAR_ART, "debug", "thinking", "celebration")
 ROOT = Path(__file__).resolve().parent
 DATABASE_SCHEMA_VERSION = 16
 SUPPORTED_DATABASE_VERSIONS = set(range(1, DATABASE_SCHEMA_VERSION + 1))
@@ -479,7 +480,10 @@ def prepare_user_data_dir(target, legacy_candidates=()):
         )
     if valid_legacy:
         migrate_legacy_data(valid_legacy[0]["path"], target)
-    return inspect_data_directory(target)
+        target_state = inspect_data_directory(target)
+        if target_state["state"] == "valid":
+            print(f"旧数据已迁移到: {target}", flush=True)
+    return target_state
 
 
 def chrome_candidates():
@@ -1326,6 +1330,31 @@ class Repository:
         self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)",
                         ("platform_problem_order:" + key, json.dumps(order)))
 
+    def _platform_order(self, key):
+        row = self.db.execute("SELECT value FROM settings WHERE key=?",
+                              ("platform_problem_order:" + key,)).fetchone()
+        return json.loads(row[0]) if row else {"version": 1, "problem_ids": []}
+
+    def _move_platform_member(self, identifier, previous=None, current=None):
+        """Single edits only affect these two lists. Startup and bulk changes reconcile all lists."""
+        if previous == current:
+            return
+        if previous is not None:
+            order = self._platform_order(previous)
+            try:
+                order["problem_ids"].remove(identifier)
+            except ValueError:
+                # A legacy or externally edited list may be incomplete.
+                self._sync_platform_orders()
+                return
+            order["version"] += 1
+            self._write_platform_order(previous, order)
+        if current is not None:
+            order = self._platform_order(current)
+            order["problem_ids"].append(identifier)
+            order["version"] += 1
+            self._write_platform_order(current, order)
+
     def _sync_platform_orders(self, initialize=False):
         """Reconcile membership inside the caller's transaction; retain manual order.
 
@@ -1367,7 +1396,7 @@ class Repository:
         key = platform_workspace_key(text_value(platform, "平台标识", 200, True))
         with self.lock:
             self._ready()
-            current = self._platform_orders().get(key, {"version": 1, "problem_ids": []})
+            current = self._platform_order(key)
             if type(payload.get("version")) is not int or payload["version"] != current["version"]:
                 raise AppError("平台题目列表已发生变化，请刷新后重试。", 409, "version_conflict")
             ids = payload.get("problem_ids")
@@ -1386,11 +1415,12 @@ class Repository:
         with self.db:
             for kind, table in (("algorithm", "algorithms"), ("contest", "contests")):
                 rows = self.db.execute(
-                    f"SELECT id FROM {table} ORDER BY sort_order,updated_at DESC,id"
-                ).fetchall()
-                for row in rows:
-                    if self._card_color(kind, row["id"]) is None:
-                        self._assign_card_color(kind, row["id"])
+                    f"SELECT t.id,s.value FROM {table} t LEFT JOIN settings s ON s.key=? || t.id "
+                    "ORDER BY t.sort_order,t.updated_at DESC,t.id", (f"card_color:{kind}:",)
+                )
+                missing = [identifier for identifier, color in rows if color not in CARD_COLORS]
+                if missing:
+                    self._assign_card_colors(kind, missing)
 
     def _card_color(self, kind, identifier):
         row = self.db.execute(
@@ -1399,7 +1429,7 @@ class Repository:
         ).fetchone()
         return row[0] if row and row[0] in CARD_COLORS else None
 
-    def _assign_card_color(self, kind, identifier):
+    def _assign_card_colors(self, kind, identifiers):
         counter = f"card_color_next:{kind}"
         row = self.db.execute("SELECT value FROM settings WHERE key=?", (counter,)).fetchone()
         try:
@@ -1408,9 +1438,11 @@ class Repository:
             index = 0
         self.db.executemany(
             "INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)",
-            ((f"card_color:{kind}:{identifier}", CARD_COLORS[index]),
-             (counter, str((index + 1) % len(CARD_COLORS)))),
+            ((f"card_color:{kind}:{identifier}", CARD_COLORS[(index + offset) % len(CARD_COLORS)])
+             for offset, identifier in enumerate(identifiers)),
         )
+        self.db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES (?,?)",
+                        (counter, str((index + len(identifiers)) % len(CARD_COLORS))))
 
     def _backup_before_schema_upgrade(self):
         backup_root = self.data_dir.parent / "backups"
@@ -2001,7 +2033,8 @@ class Repository:
 
     def _flush_pending(self):
         try:
-            for op in self.db.execute("SELECT * FROM pending_files ORDER BY id").fetchall():
+            last_id = None
+            for op in self.db.execute("SELECT * FROM pending_files ORDER BY id"):
                 path = self._path(op["path"])
                 if self.before_file_change:
                     self.before_file_change(path)
@@ -2014,9 +2047,14 @@ class Repository:
                     os.replace(temp, path)
                 else:
                     path.unlink(missing_ok=True)
-                self._sync_directory(path.parent)
+                last_id = op["id"]
+            if last_id is not None:
+                # _path restricts every entry to codes/. Only acknowledge the batch
+                # after all replacements and deletions are durable. A failure leaves
+                # the entire ordered, idempotent batch available for replay.
+                self._sync_directory(self.data_dir / "codes")
                 with self.db:
-                    self.db.execute("DELETE FROM pending_files WHERE id=?", (op["id"],))
+                    self.db.execute("DELETE FROM pending_files WHERE id<=?", (last_id,))
         except OSError as exc:
             raise AppError("代码文件写入尚未完成，请检查磁盘空间和目录权限，重启后会自动恢复。请勿删除 data 目录。", 503, "storage_pending") from exc
 
@@ -2084,9 +2122,9 @@ class Repository:
             values = dict(self.db.execute(
                 "SELECT key,value FROM settings WHERE key IN ('sidebar_art_image','sidebar_art_hidden')"
             ).fetchall())
-            image = values.get("sidebar_art_image", "celebration")
+            image = values.get("sidebar_art_image", DEFAULT_SIDEBAR_ART)
             return {
-                "image": image if image in SIDEBAR_ART_IMAGES else "celebration",
+                "image": image if image in SIDEBAR_ART_IMAGES else DEFAULT_SIDEBAR_ART,
                 "hidden": values.get("sidebar_art_hidden") == "true",
             }
 
@@ -2258,6 +2296,13 @@ class Repository:
             return validate_test_cases(payload.get("tests"))
         except ValueError as exc:
             raise AppError(str(exc)) from None
+
+    @staticmethod
+    def _same_tests(tests, saved):
+        return len(tests) == len(saved) and all(
+            case["input"] == old["input"] and case["output"] == old["output"]
+            for case, old in zip(tests, saved)
+        )
 
     def _write_problem_tests(self, identifier, tests, timestamp):
         self.db.execute("DELETE FROM problem_tests WHERE problem_id=?", (identifier,))
@@ -2747,7 +2792,7 @@ class Repository:
                         sort_order,
                     ),
                 )
-                self._assign_card_color("contest", identifier)
+                self._assign_card_colors("contest", [identifier])
             return self._contest(identifier)
 
     def update_contest(self, identifier, payload):
@@ -2800,7 +2845,7 @@ class Repository:
                 self._touch_contests(values["contest_ids"], timestamp)
                 for tag in values["algorithm_ids"]:
                     self._touch_algorithm(tag, timestamp)
-                self._sync_platform_orders()
+                self._move_platform_member(identifier, current=platform_workspace_key(values["platform"]))
             self._flush_pending()
             return self._problem(identifier)
 
@@ -2851,18 +2896,19 @@ class Repository:
                     contest_id=?,contest_order=?,code_path=?,updated_at=?,version=version+1 WHERE id=?""",
                     (values["platform"], values["number"], values["name"], values["url"], values["normalized_url"],
                      values["language"], values["contest_id"], contest_order, path, timestamp, identifier))
-                self._write_study_fields(identifier, values)
-                if tests is not None:
+                if any(values[k] != old[k] for k in ("contest_ids", "algorithm_ids", "study_status", "mistake_note")):
+                    self._write_study_fields(identifier, values)
+                if tests is not None and not self._same_tests(tests, old["tests"]):
                     self._write_problem_tests(identifier, tests, timestamp)
-                if encoded != old["code"].encode("utf-8") or path != old["code_path"]:
+                if payload.get("code", old["code"]) != old["code"] or path != old["code_path"]:
                     self.db.execute("INSERT INTO pending_files(action,path,content) VALUES ('write',?,?)", (path, encoded))
                 if path != old["code_path"]:
                     self.db.execute("INSERT INTO pending_files(action,path,content) VALUES ('delete',?,NULL)", (old["code_path"],))
                 self._touch_contests(old["contest_ids"] + values["contest_ids"], timestamp)
                 for tag in set(old["algorithm_ids"]) | set(values["algorithm_ids"]):
                     self._touch_algorithm(tag, timestamp)
-                if platform_workspace_key(old["platform"]) != platform_workspace_key(values["platform"]):
-                    self._sync_platform_orders()
+                self._move_platform_member(identifier, platform_workspace_key(old["platform"]),
+                                           platform_workspace_key(values["platform"]))
             self._flush_pending()
             return self._problem(identifier)
 
@@ -3201,8 +3247,7 @@ class Repository:
                     except AppError as exc:
                         lock_error = str(exc)
                     code_changed = encoded != old["code"].encode("utf-8") or values["language"] != old["language"]
-                    old_tests = [{"input": t["input"], "output": t["output"]} for t in old["tests"]]
-                    if tests == old_tests:
+                    if tests is not None and self._same_tests(tests, old["tests"]):
                         tests = None
                     changes = [k for k in ("platform", "number", "name", "url", "contest_id", "contest_ids",
                                            "algorithm_ids", "study_status", "mistake_note", "language")
@@ -3280,6 +3325,7 @@ class Repository:
             ids, contests, algorithms = [], set(), set()
             timestamp = now()
             with self.db:
+                next_order = self._next_problem_global_order() if "create" in decisions else None
                 for action, op in zip(decisions, prepared):
                     if action == "skip":
                         continue
@@ -3299,7 +3345,8 @@ class Repository:
                         contests.update(old["contest_ids"])
                         algorithms.update(old["algorithm_ids"])
                     else:
-                        params["global_order"] = self._next_problem_global_order()
+                        params["global_order"] = next_order
+                        next_order += 1
                         self.db.execute("""INSERT INTO problems
                             (id,platform,number,name,url,normalized_url,language,contest_id,contest_order,global_order,
                              code_path,created_at,updated_at) VALUES (:id,:platform,:number,:name,:url,:normalized_url,
@@ -3344,7 +3391,7 @@ class Repository:
                 timestamp = now()
                 for (tag,) in tags:
                     self._touch_algorithm(tag, timestamp)
-                self._sync_platform_orders()
+                self._move_platform_member(identifier, previous=platform_workspace_key(old["platform"]))
             self._flush_pending()
             return {"ok": True}
 
@@ -3408,7 +3455,7 @@ class Repository:
                     ),
                 )
                 self._replace_algorithm_links(identifier, links)
-                self._assign_card_color("algorithm", identifier)
+                self._assign_card_colors("algorithm", [identifier])
             return self._algorithm(identifier)
 
     def update_algorithm(self, identifier, payload):
@@ -3582,6 +3629,7 @@ class LocalServer(ThreadingHTTPServer):
         config=None,
     ):
         self.repo = repo
+        self._state_cache = None
         self.web_dir = Path(web_dir).resolve()
         self.config_path = Path(config_path or default_config_path()).resolve()
         self.config = _normalized_user_config(
@@ -3637,6 +3685,48 @@ class LocalServer(ThreadingHTTPServer):
     @property
     def local_address(self):
         return f"http://127.0.0.1:{self.server_address[1]}"
+
+    def state_response(self, base):
+        """Opt-in delta for one known snapshot; old clients still get the original API."""
+        repo = self.repo
+        if not base:
+            return repo.state()
+        with repo.lock:
+            repo._ready()
+            # Include other SQLite connections, restores, and external avatar changes.
+            revision = (repo.db.total_changes, repo.db.execute("PRAGMA data_version").fetchone()[0],
+                        self.csrf_token, repo.get_profile(), repo.data_dir)
+            cached = self._state_cache
+            if cached and cached[0] == revision:
+                _, token, current = cached
+                if base == token:
+                    return {"revision": token, "base": base, "delta": {}}
+            else:
+                current = repo.state()
+                token = secrets.token_urlsafe(16)
+                self._state_cache = (revision, token, current)
+            if not cached or base != cached[1]:
+                return {**current, "revision": token}
+            old = cached[2]
+            changed = {key: value for key, value in current.items()
+                       if key != "problems" and old[key] != value}
+            result = {"base": base, "revision": token, "delta": changed}
+            if old["problems"] != current["problems"]:
+                # In the new order, send changed rows literally and unchanged
+                # contiguous spans as [start, count] in the previous snapshot.
+                previous = old["problems"]
+                positions = {item["id"]: i for i, item in enumerate(previous)}
+                segments = []
+                for item in current["problems"]:
+                    pos = positions.get(item["id"])
+                    if pos is None or previous[pos] != item:
+                        segments.append(item)
+                    elif segments and isinstance(segments[-1], list) and sum(segments[-1]) == pos:
+                        segments[-1][1] += 1
+                    else:
+                        segments.append([pos, 1])
+                result["problem_segments"] = segments
+            return result
 
     def settings_payload(self):
         compiler = self.compiler_payload()
@@ -3958,7 +4048,7 @@ class RequestHandler(BaseHTTPRequestHandler):
                     "database_page_count": page_count,
                 })
             if path == "/api/state":
-                return self._json(repo.state())
+                return self._json(self.server.state_response(self.headers.get("X-AlgoArchive-State")))
             if path == "/api/settings/sidebar-art":
                 return self._json({"sidebar_art": repo.get_sidebar_art()})
             if path == "/api/settings":
@@ -4337,11 +4427,9 @@ def main(argv=None):
         legacy_candidates.append(
             Path.home() / "AppData" / "Local" / "AlgoArchive" / "data"
         )
-        before = inspect_data_directory(data_dir)
+        # Preparation checks each source file. Repository validates again under
+        # the directory lock, so repeated pre-lock scans provide no extra guard.
         prepare_user_data_dir(data_dir, legacy_candidates)
-        after = inspect_data_directory(data_dir)
-        if before["state"] != after["state"] and after["state"] == "valid":
-            print(f"旧数据已迁移到: {data_dir}", flush=True)
         config["data_dir"] = str(data_dir)
         save_user_config(config, config_path)
     else:

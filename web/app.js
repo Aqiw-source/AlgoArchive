@@ -61,11 +61,12 @@
   const PLAYGROUND_DEFAULT_CODE = '#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    return 0;\n}\n';
   const appAssetBase = new URL('.',document.currentScript.src);
   const sidebarArtImages = [
+    {id:'library',label:'秋日书房',full:'sidebar-art-library.png',blended:'sidebar-art-library-blended.webp'},
     {id:'debug',label:'调试报错',full:'sidebar-art-debug.png',blended:'sidebar-art-debug-blended.webp'},
     {id:'thinking',label:'优化思路',full:'sidebar-art-thinking.png',blended:'sidebar-art-thinking-blended.webp'},
     {id:'celebration',label:'通过庆祝',full:'sidebar-art.png',blended:'sidebar-art-blended.webp'},
   ];
-  const defaultSidebarArt = () => ({image:'celebration',hidden:false});
+  const defaultSidebarArt = () => ({image:sidebarArtImages[0].id,hidden:false});
   const state = {contests: [], problems: [], algorithms: [], stats: null, profile: {name: '', avatar: ''}, route: '', editor: null, filter: {q: '', platform: '', contest: '', language: ''}, context: {}, busy: false, problemOrderVersion: 1, contestOrderVersion: 1, algorithmOrderVersion: 1, settings: null, backups: [], cph: {active: 0, results: {}, testedSignature: '', running: false, runId: ''}};
   state.sidebarArt=defaultSidebarArt();
   let stateGeneration=0;
@@ -135,7 +136,7 @@
   };
   const icon = name => uiIcon[name] || '';
   function currentSidebarArt(){
-    return sidebarArtImages.find(image=>image.id===state.sidebarArt.image)||sidebarArtImages[2];
+    return sidebarArtImages.find(image=>image.id===state.sidebarArt.image)||sidebarArtImages[0];
   }
   let imagePreview=null;
   function renderImagePreview(){
@@ -300,10 +301,9 @@
     if(!separable)return name;
     return suffix.replace(/^[\s.、:：-]+/,'').trim()||name;
   };
-  const problemTitleLink = p => {
-    const href = safeURL(p.url);
+  const problemTitleLink = (title,href) => {
     const unavailable = href === '#' ? ' data-problem-origin-unavailable="true"' : '';
-    return `<a class="title-link" href="${href}" target="_blank" rel="noopener noreferrer" title="打开原题"${unavailable}>${esc(problemName(p))}</a>`;
+    return `<a class="title-link" href="${href}" target="_blank" rel="noopener noreferrer" title="打开原题"${unavailable}>${title}</a>`;
   };
   const snippetName = p => p.title || '未命名模板';
   const algorithmButton = a => `<button class="title-link" data-open-algorithm="${esc(a.id)}">${esc(a.name)}</button>`;
@@ -394,8 +394,8 @@
     area.focus();area.select();scheduleSelectionUpdate();updateCursor();
   }
 
-  async function api(path, method='GET', payload) {
-    const config = {method, headers: {'Accept':'application/json'}, cache:'no-store'};
+  async function api(path, method='GET', payload, headers={}) {
+    const config = {method, headers: {'Accept':'application/json',...headers}, cache:'no-store'};
     const writes=method!=='GET'&&path!=='/api/problems/import/preview';
     if (method !== 'GET') { if(writes&&path!=='/api/settings/sidebar-art')stateGeneration++; config.headers['X-CSRF-Token'] = csrf; config.headers['Content-Type'] = 'application/json'; config.body = JSON.stringify(payload || {}); }
     let response;
@@ -406,19 +406,44 @@
     if(writes)notifyOtherWindows();
     return data;
   }
+  let stateSnapshot=null;
+  async function fetchState(base){
+    const path='/api/state';
+    if(!localStudy)return api(path);
+    const data=await api(path,'GET',undefined,{'X-AlgoArchive-State':base?.revision||'initial'});
+    if(!data.delta)return data;
+    if(!base||data.base!==base.revision)return api(path);
+    const next={...base,...data.delta,revision:data.revision};
+    if(data.problem_segments){
+      next.problems=[];
+      for(const segment of data.problem_segments){
+        if(!Array.isArray(segment)){next.problems.push(segment);continue;}
+        const [start,count]=segment;
+        if(!Number.isInteger(start)||!Number.isInteger(count)||start<0||count<1||start+count>base.problems.length)return api(path);
+        for(let i=start;i<start+count;i++)next.problems.push(base.problems[i]);
+      }
+    }
+    return next;
+  }
   async function loadState() {
     const generation=++stateGeneration,artRevision=sidebarArtRevision,artRead=++sidebarArtReadGeneration;
     let data;
-    try{data=await api('/api/state');}catch(error){if(generation!==stateGeneration)return false;throw error;}
+    try{data=await fetchState(stateSnapshot);}catch(error){if(generation!==stateGeneration)return false;throw error;}
     if(generation!==stateGeneration)return false;
-    state.contests=data.contests||[];state.problems=data.problems||[];state.algorithms=data.algorithms||[];state.stats=data.stats||null;
+    // Keep the transport snapshot independent of optimistic local edits.
+    stateSnapshot=data.revision?data:null;
+    state.contests=(data.contests||[]).map(c=>({...c}));
+    state.problems=(data.problems||[]).slice();
+    state.algorithms=(data.algorithms||[]).map(a=>({...a}));
+    state.stats=data.stats?{...data.stats}:null;
+    state.algorithmSearchText=null;
     if(localStudy)window.problemDraftRecovery?.reconcile(data.problems);
     state.copyNumbers=problemCopyNumbers(state.problems);
     state.contestTitles=new Map(state.contests.map(c=>[c.id,c.title]));
     state.contestPlatforms=new Map(state.contests.map(contest=>[contest.id,platformKey(contest.platform)]));
     state.contestHues=contestColors(state.contestPlatforms.values());
     state.algorithmsById=new Map(state.algorithms.map(a=>[a.id,a]));
-    state.platformProblemOrders=data.platform_problem_orders||{};
+    state.platformProblemOrders={...data.platform_problem_orders};
     state.problemOrderVersion=Number(data.problem_order_version)||1;
     state.contestOrderVersion=Number(data.contest_order_version)||1;
     state.algorithmOrderVersion=Number(data.algorithm_order_version)||1;
@@ -476,6 +501,7 @@
     return numbers;
   }
   function mergeSavedProblem(problem){
+    state.algorithmSearchText=null;
     const index=state.problems.findIndex(p=>p.id===problem.id);
     const previous=index<0?null:state.problems[index];
     if(index<0)state.problems.push(problem);else state.problems[index]=problem;
@@ -561,7 +587,7 @@
     if(!isProblemListRoute(state.route))return null;
     const row=trigger?.closest?.('.problem-row-preview'), focusWasQueue=!!trigger?.closest?.('#study-queue-items');
     const list=focusWasQueue?$('#study-queue-items'):row?.closest('tbody');
-    const listIds=list?[...list.querySelectorAll('[data-open-problem]')].map(button=>button.dataset.openProblem):[];
+    const listIds=!focusWasQueue&&virtualTable()?[...virtualTable().positions.keys()]:list?[...list.querySelectorAll('[data-open-problem]')].map(button=>button.dataset.openProblem):[];
     const studyContest=$('#study-contest')?.value||'';
     return {route:state.route,filter:{...state.filter},scrollX:window.scrollX,scrollY:window.scrollY,
       focusWasQueue,listIds,studyContest,problemId,wasPending:state.problems.some(problem=>problem.id===problemId&&studyStatus(problem)==='todo')};
@@ -582,17 +608,20 @@
     if(context.route==='home'&&$('#study-contest')){$('#study-contest').value=context.studyContest||'';updateStudyQueue();}
     const controls=[...main.querySelectorAll(context.focusWasQueue?'#study-queue-items [data-open-problem]':'.problem-row-preview [data-open-problem]')];
     const visible=new Map(controls.map(button=>[button.dataset.openProblem,button]));
-    let target=visible.get(context.problemId||editor?.entity?.id);
+    const virtual=!context.focusWasQueue&&virtualTable();
+    const ids=virtual?.positions||visible;
+    let targetId=context.problemId||editor?.entity?.id;
     if(context.wasPending&&studyStatus(editor?.entity||{})==='done'){
-      const pending=new Set(state.problems.filter(p=>studyStatus(p)==='todo'&&visible.has(p.id)).map(p=>p.id));
+      const pending=new Set(state.problems.filter(p=>studyStatus(p)==='todo'&&ids.has(p.id)).map(p=>p.id));
       const idx=context.listIds.indexOf(context.problemId);
-      const ordered=[...context.listIds.slice(idx+1),...context.listIds.slice(0,idx),...visible.keys()];
-      const next=ordered.find(id=>pending.has(id));if(next)target=visible.get(next);
+      const ordered=[...context.listIds.slice(idx+1),...context.listIds.slice(0,idx),...ids.keys()];
+      const next=ordered.find(id=>pending.has(id));if(next)targetId=next;
     }
-    target=target||(context.focusWasQueue?$('#study-contest'):$('#filter-query')||main.querySelector('[data-new-problem]'));
     requestAnimationFrame(()=>{
-      if(state.route!==context.route||!target?.isConnected)return;
+      if(state.route!==context.route)return;
       window.scrollTo(context.scrollX||0,context.scrollY||0);
+      const target=(virtual?virtual.control(targetId,'[data-open-problem]'):visible.get(targetId))||(context.focusWasQueue?$('#study-contest'):$('#filter-query')||main.querySelector('[data-new-problem]'));
+      if(!target?.isConnected)return;
       target.focus({preventScroll:true});
       if(target.dataset.openProblem){const box=target.getBoundingClientRect();if(box.bottom<=0||box.top>=innerHeight)target.scrollIntoView({block:'nearest'});}
     });
@@ -626,9 +655,8 @@
   function addContestButton(platform='') { return `<button class="btn" data-new-contest="${esc(platform)}"><span class="plus">+</span> 新建比赛</button>`; }
   function addAlgorithmButton() { return `<button class="btn" data-new-algorithm><span class="plus">+</span> 新建算法</button>`; }
   function empty(title, desc, button='', compact=false) { return `<div class="empty${compact?' compact':''}"><div class="empty-symbol">${icon('knot')}</div><h3>${esc(title)}</h3><p>${esc(desc)}</p>${button}</div>`; }
-  function problemTableActions(p) {
-    const link=copyableURL(p.url);
-    const href=safeURL(p.url),unavailable=href==='#'?' data-problem-origin-unavailable="true"':'';
+  function problemTableActions(p,href) {
+    const link=href!=='#',unavailable=link?'':' data-problem-origin-unavailable="true"';
     return `<button type="button" class="text-link action-edit" data-open-problem="${esc(p.id)}">${icon('edit')}<span>编辑</span></button><a class="text-link action-origin" href="${href}" target="_blank" rel="noopener noreferrer"${unavailable}>${icon('external')}<span>原题</span></a>${link?`<button type="button" class="text-link action-copy" data-copy-problem-link="${esc(p.id)}">${icon('copy')}<span>复制链接</span></button>`:''}`;
   }
   const missingPlatforms=new Set(['','无','无平台','未指定','未指定平台']);
@@ -671,9 +699,19 @@
     const label=n===1?'最初的记录':`第 ${n} 份记录`;
     return `<small class="copy-number" title="${label}" aria-label="${label}">${n}</small>`;
   }
+  function problemRow(p,index,contestId){
+      const title=esc(problemName(p)), href=safeURL(p.url), platformBadge=badge(p.platform);
+      return `<tr class="problem-row-preview" data-problem-preview="${esc(p.id)}" tabindex="0" title="点击空白处查看代码" aria-label="查看第 ${index + 1} 项「${title}」的代码"><td><div class="problem-title"><span class="problem-order">${index + 1}</span>${problemTitleLink(title,href)}${copyBadge(p)}</div><div class="compact-platform">${platformBadge}</div>${localStudy?studyBadge(p):''}</td>
+        <td class="problem-col-platform">${platformBadge}</td>
+        <td class="contest-cell problem-col-secondary">${contestRelation(p,contestId)}</td>
+        <td class="contest-cell problem-col-secondary">${algorithmRelation(p)}</td>
+        <td class="problem-col-secondary"><span class="lang-badge">${esc(languages[p.language] || p.language)}</span></td>
+        <td class="date-cell problem-col-secondary">${time(p.updated_at)}</td>
+        <td><div class="table-actions">${problemTableActions(p,href)}</div></td></tr>`;
+  }
   function problemTable(items, filtered=false, contestId=null) {
     if (!items.length) return empty(filtered?'没有找到匹配的题目':'还没有题目',filtered?'试着调整关键词或筛选条件。':'保存第一份解答，从这里开始积累。',filtered?'':addProblemButton(state.context.contest || '',state.context.platform || '',state.context.algorithm || ''));
-    return `<div class="table-wrap"><table class="problem-table"><thead><tr><th>序号与题目</th><th class="problem-col-platform">平台</th><th class="problem-col-secondary">所属比赛</th><th class="problem-col-secondary">所属算法</th><th class="problem-col-secondary">语言</th><th class="problem-col-secondary">最近修改</th><th>操作</th></tr></thead><tbody>${items.map((p,index) => `<tr class="problem-row-preview" data-problem-preview="${esc(p.id)}" tabindex="0" title="点击空白处查看代码" aria-label="查看第 ${index + 1} 项「${esc(problemName(p))}」的代码"><td><div class="problem-title"><span class="problem-order">${index + 1}</span>${problemTitleLink(p)}${copyBadge(p)}</div><div class="compact-platform">${badge(p.platform)}</div>${localStudy?studyBadge(p):''}</td><td class="problem-col-platform">${badge(p.platform)}</td><td class="contest-cell problem-col-secondary">${contestRelation(p,contestId)}</td><td class="contest-cell problem-col-secondary">${algorithmRelation(p)}</td><td class="problem-col-secondary"><span class="lang-badge">${esc(languages[p.language] || p.language)}</span></td><td class="date-cell problem-col-secondary">${time(p.updated_at)}</td><td><div class="table-actions">${problemTableActions(p)}</div></td></tr>`).join('')}</tbody></table></div>`;
+    return `<div class="table-wrap"><table class="problem-table"><thead><tr><th>序号与题目</th><th class="problem-col-platform">平台</th><th class="problem-col-secondary">所属比赛</th><th class="problem-col-secondary">所属算法</th><th class="problem-col-secondary">语言</th><th class="problem-col-secondary">最近修改</th><th>操作</th></tr></thead><tbody>${items.map((p,index)=>problemRow(p,index,contestId)).join('')}</tbody></table></div>`;
   }
   function cardDragHandle(kind,id,label){
     const enabled=(kind==='contest'&&state.route==='contests')||(kind==='algorithm'&&state.route==='algorithms');
@@ -735,11 +773,118 @@
     return sortedProblems(items);
   }
   function tableArea() { return `<section class="panel">${filtersHTML()}<div id="problem-table"></div><div class="table-footer" id="problem-count"></div></section>`; }
+  const renderedTables=new WeakMap();
+  const virtualLimit=1000;
+  function virtualTable(){
+    return renderedTables.get($('#problem-table'))?.virtual;
+  }
+  let tableFrame=0;
+  function queueTableWindow(){
+    if(tableFrame||!virtualTable())return;
+    tableFrame=requestAnimationFrame(()=>{tableFrame=0;virtualTable()?.render();});
+  }
+  window.addEventListener('scroll',queueTableWindow,{passive:true});
+  window.addEventListener('resize',queueTableWindow);
+
+  // Keep native document scrolling. Measure wrapped rows, estimating only unseen ones.
+  function createTableWindow(table,rows,draggable,filtered){
+    const body=table.querySelector('tbody'), count=rows.length;
+    body.closest('table').setAttribute('aria-rowcount',count+1);
+    const heights=new Float64Array(count), offsets=new Float64Array(count+1);
+    const nodes=new Map(), positions=new Map(rows.map((p,i)=>[p.id,i]));
+    const scratch=document.createElement('tbody');
+    body.replaceChildren();
+    let width=0, lastRange='';
+    function indexAt(y){
+      let lo=0,hi=count;
+      while(lo+1<hi){
+        const mid=(lo+hi)>>>1;
+        if(offsets[mid]<=y)lo=mid;else hi=mid;
+      }
+      return lo;
+    }
+    function render(pin){
+      const rect=body.getBoundingClientRect();
+      const atEnd=nodes.size>0&&scrollY>0&&scrollY+innerHeight>=document.documentElement.scrollHeight-2;
+      let dirty=count;
+      if(width!==innerWidth){
+        width=innerWidth;
+        heights.fill(width<700?104:80);
+        dirty=0;
+      }
+      for(const [i,node] of nodes){
+        const height=node.getBoundingClientRect().height;
+        if(height && heights[i]!==height){heights[i]=height;dirty=Math.min(dirty,i);}
+      }
+      for(let i=dirty;i<count;i++)offsets[i+1]=offsets[i]+heights[i];
+      const top=atEnd?offsets[count]-innerHeight:-rect.top;
+      const first=Math.max(0,indexAt(top)-12);
+      const end=Math.min(count,indexAt(top+innerHeight)+13);
+      const keep=new Set();
+      for(let i=first;i<end;i++)keep.add(i);
+      // Never detach a focused element or a row holding pointer capture.
+      for(const id of [pin,document.activeElement?.closest('[data-problem-preview]')?.dataset.problemPreview,pointerSort?.source.dataset.problemPreview]){
+        if(positions.has(id))keep.add(positions.get(id));
+      }
+      const indices=[...keep].sort((a,b)=>a-b), range=indices.join(',');
+      if(range===lastRange&&dirty===count)return;
+      lastRange=range;
+      for(const [i,node] of nodes)if(!keep.has(i)){node.remove();nodes.delete(i);}
+      body.querySelectorAll('.virtual-gap').forEach(gap=>gap.remove());
+      let cursor=body.firstElementChild, start=0;
+      function gap(until){
+        if(start>=until)return;
+        const row=document.createElement('tr');
+        row.className='virtual-gap';
+        row.setAttribute('aria-hidden','true');
+        const cell=row.insertCell();
+        cell.colSpan=7;
+        cell.style.height=(offsets[until]-offsets[start])+'px';
+        body.insertBefore(row,cursor);
+      }
+      let added=false;
+      for(const i of indices){
+        gap(i);
+        if(!nodes.has(i)){
+          scratch.innerHTML=problemRow(rows[i],i,state.context.contest);
+          const node=scratch.firstElementChild;
+          node.dataset.virtualIndex=i;
+          node.setAttribute('aria-rowindex',i+2);
+          body.insertBefore(node,cursor);
+          nodes.set(i,node);
+          added=true;
+        }else cursor=cursor.nextElementSibling;
+        start=i+1;
+      }
+      gap(count);
+      if(added&&draggable)prepareAlgorithmProblemDragging(rows,filtered);
+      if(atEnd)window.scrollTo(scrollX,document.documentElement.scrollHeight);
+      if(added)queueTableWindow();
+    }
+    return {render,positions,control(id,selector){
+      render(id);
+      return nodes.get(positions.get(id))?.querySelector(selector);
+    }};
+  }
   function updateTable() {
-    const rows=filteredProblems(); $('#problem-table').innerHTML=problemTable(rows,!!Object.values(state.filter).some(Boolean),state.context.contest);
+    const table=$('#problem-table'), rows=filteredProblems(), filtered=Object.values(state.filter).some(Boolean);
+    const platformList=state.context.platform&&!state.context.contest&&!state.context.algorithm;
+    // A metadata delta can change badges without replacing the problem rows. Filtering only
+    // changes the empty message or the platform's drag handles and footer.
+    const filterAffectsView=(!rows.length || platformList) && filtered;
+    const previous=renderedTables.get(table);
+    if(previous && previous.snapshot===stateSnapshot && previous.filterAffectsView===filterAffectsView && previous.rows.length===rows.length &&
+       rows.every((row,index)=>row===previous.rows[index]))return;
+    const large=rows.length>virtualLimit;
+    table.innerHTML=problemTable(large?rows.slice(0,1):rows,filtered,state.context.contest);
     $('#problem-count').textContent=`共 ${rows.length} 道题目 · 所有入口共享同一份代码记录`;
-    if(state.context.platform&&!state.context.contest&&!state.context.algorithm)$('#problem-count').textContent+=Object.values(state.filter).some(Boolean)?' · 筛选时暂停排序；清除筛选后可拖动或用 Alt + ↑/↓ 调整':' · 平台独立排序，新题追加末尾';
-    prepareAlgorithmProblemDragging();
+    if(platformList)$('#problem-count').textContent+=filtered?' · 筛选时暂停排序；清除筛选后可拖动或用 Alt + ↑/↓ 调整':' · 平台独立排序，新题追加末尾';
+    clearAlgorithmProblemDragState();
+    const draggable=rows.length && !(platformList && filtered);
+    const virtual=large?createTableWindow(table,rows,draggable,filtered):null;
+    renderedTables.set(table,{rows,filterAffectsView,virtual,snapshot:stateSnapshot});
+    if(virtual)virtual.render();
+    else if(draggable)prepareAlgorithmProblemDragging(rows,filtered);
   }
   function sortedPlatformProblems(items,key){
     const ids=state.platformProblemOrders?.[platformKey(key)]?.problem_ids||[];
@@ -763,17 +908,18 @@
     document.querySelectorAll('.algorithm-order-row').forEach(row=>row.classList.remove('is-dragging'));
     document.body.classList.remove('problem-dragging');
   }
-  function prepareAlgorithmProblemDragging(){
-    clearAlgorithmProblemDragState();
-    if(algorithmProblemIds().length<2)return;
-    document.querySelectorAll('#problem-table tbody tr').forEach(row=>{
+  function prepareAlgorithmProblemDragging(rows,filtered){
+    // A filtered single row can still move relative to hidden siblings.
+    if(rows.length===1 && (!filtered || algorithmProblemIds().length<2))return;
+    document.querySelectorAll('#problem-table tbody tr[data-problem-preview]').forEach((row,index)=>{
+      if(row.dataset.algorithmProblemRow)return;
       const problemId=row.dataset.problemPreview;
       const title=row.querySelector('.problem-title');
       const order=title?.querySelector('.problem-order');
       if(!problemId||!title||!order)return;
       row.dataset.algorithmProblemRow=problemId;
       row.classList.add('algorithm-order-row');
-      const problem=state.problems.find(item=>item.id===problemId);
+      const problem=rows[Number(row.dataset.virtualIndex??index)];
       const handle=document.createElement('span');
       handle.className='drag-handle';
       handle.draggable=false;
@@ -781,7 +927,7 @@
       handle.title='拖动调整顺序';
       handle.setAttribute('role','button');
       handle.setAttribute('tabindex','0');
-      handle.setAttribute('aria-label',`拖动调整「${problemName(problem||{})}」的顺序`);
+      handle.setAttribute('aria-label',`拖动调整「${problemName(problem)}」的顺序`);
       handle.textContent='⠿';
       title.insertBefore(handle,order);
     });
@@ -898,13 +1044,22 @@
       `<div class="cards-toolbar algorithm-toolbar"><label class="search-field"><span aria-hidden="true">${icon('search')}</span><input id="algorithm-search" aria-label="搜索算法" placeholder="搜索算法、分类或代码模板…"></label><select id="algorithm-category" aria-label="算法分类筛选">${option('','全部分类','')}${categories.map(value=>option(value,value,'')).join('')}</select><span id="algorithm-count" class="count-label"></span></div><div id="algorithm-list"></div>`;
     updateAlgorithms();
   }
+  function buildAlgorithmSearchText(){
+    const fields=new Map();
+    for(const a of state.algorithms){
+      fields.set(a.id,[a.name,a.category,a.description,...a.links.map(link=>link.title),...a.snippets.map(snippet=>snippet.title)]);
+    }
+    for(const p of state.problems){
+      for(const id of problemAlgorithmIds(p))fields.get(id)?.push(p.number,p.name,p.url);
+    }
+    for(const [id,parts] of fields)fields.set(id,parts.join(' ').toLocaleLowerCase());
+    return fields;
+  }
   function updateAlgorithms() {
     const q=$('#algorithm-search').value.toLocaleLowerCase().trim(), category=$('#algorithm-category').value;
-    const items=sortedAlgorithms(state.algorithms.filter(a=>{
-      const linkedProblems=q?state.problems.filter(problem=>problemAlgorithmIds(problem).includes(a.id)):[];
-      const haystack=[a.name,a.category,a.description,...a.links.map(link=>link.title),...a.snippets.map(snippet=>snippet.title),...linkedProblems.flatMap(problem=>[problem.number,problem.name,problem.url])].join(' ').toLocaleLowerCase();
-      return (!q||haystack.includes(q))&&(!category||a.category===category);
-    }));
+    if(q && !state.algorithmSearchText)state.algorithmSearchText=buildAlgorithmSearchText();
+    const items=sortedAlgorithms(state.algorithms.filter(a=>
+      (!category||a.category===category) && (!q||state.algorithmSearchText.get(a.id).includes(q))));
     $('#algorithm-list').innerHTML=items.length?algorithmCards(items):(q||category?empty('没有找到匹配的算法','试着调整关键词或分类筛选。'):algorithmCards([]));
     $('#algorithm-count').textContent=`${items.length} 个算法`;
   }
@@ -1566,6 +1721,7 @@
     }
   }
   let editorResizeObserver=null,observedCodeInput=null,renderedLineCount=0,selectionUpdatePending=false;
+  let paintedSelection=null;
   function scheduleSelectionUpdate(){
     if(selectionUpdatePending)return;
     selectionUpdatePending=true;
@@ -1582,7 +1738,7 @@
     $('#highlight-code').innerHTML=highlightSource(code,lang);
     const lineCount=code.split('\n').length;
     if(lineCount!==renderedLineCount){$('#line-numbers').textContent=Array.from({length:lineCount},(_,i)=>i+1).join('\n');renderedLineCount=lineCount;}
-    syncScroll();updateSaveState();scheduleSelectionUpdate();
+    syncScroll();updateSaveState();
   }
   function selectionRect(node,offset){
     if(!node)return null;
@@ -1593,9 +1749,12 @@
   function updateSelectionBands(){
     const area=$('#code-input'),stage=area?.closest('.code-stage'),band=$('#code-selection-band');
     if(!area||!stage||!band)return;
+    // A native selectionchange can arrive a frame after input or keyup.
+    const start=area.selectionStart,end=area.selectionEnd;
+    if(paintedSelection?.start===start && paintedSelection.end===end)return;
+    paintedSelection={start,end};
     band.querySelectorAll('.code-selection-block').forEach(block=>block.remove());
     stage.classList.add('has-selection-overlay');
-    const start=area.selectionStart,end=area.selectionEnd;
     if(start===null||end===null||start===end)return;
     const code=area.value,style=getComputedStyle(area),paddingTop=parseFloat(style.paddingTop)||0,paddingLeft=parseFloat(style.paddingLeft)||0,lineHeight=parseFloat(style.lineHeight)||20;
     const startLine=code.slice(0,start).split('\n').length-1;
@@ -1638,6 +1797,8 @@
   }
   function syncScroll(){
     const area=$('#code-input');if(!area)return;
+    // Edits, editor switches, scrolling and resizing all invalidate geometry.
+    paintedSelection=null;
     const pre=$('#highlight-pre');
     pre.style.width=`${area.clientWidth}px`;pre.style.height=`${area.clientHeight}px`;
     // Use the input's scroll offsets even when the highlight layer has a different scroll range.
@@ -2408,6 +2569,7 @@ return `<form id="compiler-settings-form" novalidate><div class="settings-sectio
     if(!drag)return;
     if(commit)markPointerTarget();
     pointerSort=null;
+    queueTableWindow();
     cancelAnimationFrame(drag.frame);
     if(drag.handle.hasPointerCapture(drag.pointer))drag.handle.releasePointerCapture(drag.pointer);
     drag.layer?.remove();
@@ -2580,7 +2742,10 @@ return `<form id="compiler-settings-form" novalidate><div class="settings-sectio
       const target=index+(e.key==='ArrowUp'?-1:1);
       if(index<0||target<0||target>=ids.length)return;
       [ids[index],ids[target]]=[ids[target],ids[index]];
-      saveAlgorithmProblemOrder(ids);
+      const virtual=virtualTable(),route=state.route;
+      saveAlgorithmProblemOrder(ids).then(()=>{
+        if(virtual&&route===state.route)virtualTable()?.control(sortHandle.dataset.dragAlgorithmProblem,'.drag-handle')?.focus();
+      });
       return;
     }
     if((e.key==='Enter'||e.key===' ')&&e.target.matches('.contest-card[data-open-contest],.algorithm-card[data-open-algorithm]')){e.preventDefault();if(!state.busy)go(e.target.hasAttribute('data-open-contest')?`contest/${e.target.dataset.openContest}`:`algorithm/${e.target.dataset.openAlgorithm}`);return;}

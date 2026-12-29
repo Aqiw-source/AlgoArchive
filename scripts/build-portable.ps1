@@ -45,6 +45,7 @@ $requiredFiles = @(
     "使用说明.txt",
     "CHANGELOG.md",
     "TEST_REPORT.md",
+    "docs\PERFORMANCE.md",
     "docs\history\TEST_REPORT-through-2.4.0.md",
     "launcher\README.md",
     "THIRD_PARTY.txt",

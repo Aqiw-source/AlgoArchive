@@ -72,6 +72,24 @@ class TerminalTests(unittest.TestCase):
         self.assertFalse(self.repo.state()["problems"])
         self.assertFalse(list((self.repo.data_dir / "codes").iterdir()))
 
+    def test_shared_blocks_restore_after_eviction_and_branch(self):
+        with self.repo.db:
+            self.repo.db.execute("INSERT INTO settings VALUES ('large-test',?)", ("z" * 1048576,))
+        for i in range(17):
+            self.write("PUT", "profile", {"name": f"step-{i}"})
+        with self.repo.lock:
+            a, b = list(self.history.steps)[-2:]
+            self.assertGreater(sum(x is y for x, y in zip(a.database, b.database)), 10)
+            self.assertTrue(any(x is not y for x, y in zip(a.database, b.database)))
+            self.history.undo(15, 17)
+            self.assertEqual(self.repo.get_profile()["name"], "step-13")
+        self.write("PUT", "profile", {"name": "branch"})
+        with self.repo.lock:
+            self.history.undo(3, 18)
+            self.assertEqual(self.repo.get_profile()["name"], "step-1")
+            self.assertEqual(self.repo.db.execute("SELECT length(value) FROM settings WHERE key='large-test'").fetchone()[0], 1048576)
+            self.assertEqual(self.repo.db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+
     def test_limit_confirmation_race_and_menu(self):
         for i in range(1, 17):
             self.write("PUT", "profile", {"name": f"用户{i}"})

@@ -1,7 +1,7 @@
 #define MyAppName "算法档案"
 #define MyAppEnglishName "AlgoArchive"
 #ifndef MyAppVersion
-  #define MyAppVersion "2.7.6"
+  #define MyAppVersion "2.8.0"
 #endif
 #define MyAppPublisher "Aqiw"
 #define MyAppExeName "AlgoArchive.exe"
@@ -68,6 +68,7 @@ Source: "{#MyAppPackageRoot}\web\*"; DestDir: "{app}\web"; Flags: ignoreversion 
 Source: "{#MyAppPackageRoot}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#MyAppPackageRoot}\scripts\create-desktop-shortcut.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "{#MyAppPackageRoot}\docs\screenshots\*"; DestDir: "{app}\docs\screenshots"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#MyAppPackageRoot}\docs\PERFORMANCE.md"; DestDir: "{app}\docs"; Flags: ignoreversion
 Source: "{#MyAppPackageRoot}\docs\history\TEST_REPORT-through-2.4.0.md"; DestDir: "{app}\docs\history"; Flags: ignoreversion
 
 [Icons]

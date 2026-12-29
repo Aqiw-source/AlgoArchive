@@ -85,11 +85,31 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).digest() if path.exists() else None
 
 
+# Keep each checkpoint independently restorable. Adjacent steps can reference
+# the same immutable compressed database blocks even after older steps expire.
+SNAPSHOT_BLOCK = 64 * 1024
+
+
+def snapshot_blocks(db, previous=()):
+    data = memoryview(db.serialize())
+    blocks = []
+    # Small archives compress better as a single stream without block overhead.
+    stride = max(len(data), 1) if len(data) <= 4 * SNAPSHOT_BLOCK else SNAPSHOT_BLOCK
+    for i, start in enumerate(range(0, len(data), stride)):
+        block = data[start:start + stride]
+        signature = hashlib.sha256(block).digest()
+        if i < len(previous) and previous[i][0] == signature:
+            blocks.append(previous[i])
+        else:
+            blocks.append((signature, zlib.compress(block, 1)))
+    return tuple(blocks)
+
+
 @dataclass
 class Step:
     number: int
     label: str
-    database: bytes = field(repr=False)
+    database: tuple[tuple[bytes, bytes], ...] = field(repr=False)
     time: str = field(default_factory=lambda: datetime.now().strftime("%H:%M:%S"))
     files: dict = field(default_factory=dict, repr=False)
     after: dict = field(default_factory=dict, repr=False)
@@ -97,7 +117,7 @@ class Step:
 
     @property
     def size(self):
-        return len(self.database) + self.file_bytes
+        return sum(len(block) + 192 for _, block in self.database) + self.file_bytes
 
     def __str__(self):
         return f"#{self.number:02d}  {self.time}  {self.label}"
@@ -148,7 +168,8 @@ class OperationHistory:
             page_size = repo.db.execute("PRAGMA page_size").fetchone()[0]
             if pages * page_size > MAX_SERIALIZE_BYTES:
                 raise MemoryError
-            step = Step(self.serial + 1, label, zlib.compress(repo.db.serialize(), 1))
+            previous = self.steps[-1].database if self.steps else ()
+            step = Step(self.serial + 1, label, snapshot_blocks(repo.db, previous))
             if step.size > MAX_HISTORY_BYTES:
                 raise MemoryError
         except (AttributeError, OSError, MemoryError, zlib.error, sqlite3.Error, RuntimeError):
@@ -196,10 +217,23 @@ class OperationHistory:
             return
         self.revision = self._revision()
         self.serial = step.number
-        total = sum(s.size for s in self.steps) + step.size
-        while self.steps and total > MAX_HISTORY_BYTES:
-            total -= self.steps.popleft().size
         self.steps.append(step)
+        # The same block is charged once, plus one reference per checkpoint.
+        # Walk newest first, dropping only a contiguous prefix of old steps.
+        seen = set()
+        total = 0
+        keep = 0
+        for item in reversed(self.steps):
+            total += item.file_bytes + 8 * len(item.database)
+            for block in item.database:
+                if id(block) not in seen:
+                    seen.add(id(block))
+                    total += len(block[1]) + 184
+            if total > MAX_HISTORY_BYTES:
+                break
+            keep += 1
+        while len(self.steps) > keep:
+            self.steps.popleft()
         self.notices.append(str(step))
 
     def entries(self):
@@ -226,7 +260,12 @@ class OperationHistory:
                             target.unlink(missing_ok=True)
                         else:
                             target.write_bytes(zlib.decompress(previous))
-                (staging / "archive.sqlite3").write_bytes(zlib.decompress(selected[0].database))
+                with (staging / "archive.sqlite3").open("wb") as stream:
+                    for signature, compressed in selected[0].database:
+                        block = zlib.decompress(compressed)
+                        if hashlib.sha256(block).digest() != signature:
+                            raise ValueError("回退记录校验失败。")
+                        stream.write(block)
 
             backup = repo.create_backup(temporary_undo=True)
             try:

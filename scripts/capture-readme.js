@@ -38,11 +38,11 @@ async function main() {
     assert.equal(await page.locator(".demo-notice").count(), 0);
     assert.equal(await page.locator('meta[name="csrf-token"]').getAttribute("content"), "isolated-online-demo");
     const art = page.locator(".sidebar-art img");
-    assert.deepEqual(await art.evaluate(img => ({width: img.naturalWidth, height: img.naturalHeight})), {width: 337, height: 600}, "sidebar uses the optimized thumbnail");
+    assert.deepEqual(await art.evaluate(img => ({width: img.naturalWidth, height: img.naturalHeight})), {width: 338, height: 600}, "sidebar uses the optimized thumbnail");
     await page.locator("[data-open-sidebar-art]").click();
     const fullArt = page.locator(".sidebar-art-preview img");
-    await page.waitForFunction(() => { const image = document.querySelector(".sidebar-art-preview img"); return image?.complete && image.naturalWidth === 938 && image.naturalHeight === 1670; });
-    assert.deepEqual(await fullArt.evaluate(img => ({width: img.naturalWidth, height: img.naturalHeight})), {width: 938, height: 1670});
+    await page.waitForFunction(() => { const image = document.querySelector(".sidebar-art-preview img"); return image?.complete && image.naturalWidth === 941 && image.naturalHeight === 1672; });
+    assert.deepEqual(await fullArt.evaluate(img => ({width: img.naturalWidth, height: img.naturalHeight})), {width: 941, height: 1672});
     await page.locator("[data-close-modal]").first().click();
     const fixture = createFixture();
     const feature = fixture.problems.find(p => p.number === "P3374");

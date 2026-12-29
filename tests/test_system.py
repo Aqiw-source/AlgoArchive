@@ -111,7 +111,7 @@ class SystemTests(unittest.TestCase):
         self.assertEqual(header[8:12], b"WEBP")
 
     def test_sidebar_art_settings_api_validates_and_persists(self):
-        default = {"image": "celebration", "hidden": False}
+        default = {"image": "library", "hidden": False}
         self.assertEqual(self.request("GET", "/api/state").get("sidebar_art"), default)
         self.assertEqual(self.request("GET", "/api/settings")["settings"].get("sidebar_art"), default)
         expected = {"image": "thinking", "hidden": True}

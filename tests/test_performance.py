@@ -55,6 +55,49 @@ class RepositoryPerformanceTests(unittest.TestCase):
             self.repo.update_problem(problem["id"], {"version": problem["version"], "code": "int main() {}"})
             reconcile.assert_not_called()
 
+    def test_import_batches_file_acknowledgement_and_global_positions(self):
+        batch = [dict(platform="AtCoder", name=str(i), url=f"https://example.com/{i}",
+                      language="cpp", code=f"// {i}") for i in range(12)]
+        statements = []
+        self.repo.db.set_trace_callback(statements.append)
+        try:
+            result = self.repo.import_problems({"problems": batch})
+        finally:
+            self.repo.db.set_trace_callback(None)
+        self.assertEqual(statements.count("COMMIT"), 2)
+        self.assertEqual(sum("MAX(global_order)" in sql for sql in statements), 1)
+        for i, pid in enumerate(result["problem_ids"]):
+            saved = self.repo.get_problem(pid)
+            self.assertEqual((saved["global_order"], saved["code"]), (i, batch[i]["code"]))
+
+    def test_color_initialization_reads_are_bounded_even_during_backfill(self):
+        self.create_algorithms(16)
+        with self.repo.db:
+            self.repo.db.execute("DELETE FROM settings WHERE key GLOB 'card_color:*'")
+        for backfill in (True, False):
+            with self.subTest(backfill=backfill):
+                statements = []
+                self.repo.db.set_trace_callback(statements.append)
+                try:
+                    self.repo._initialize_card_colors()
+                finally:
+                    self.repo.db.set_trace_callback(None)
+                reads = [s for s in statements if s.lstrip().startswith("SELECT")]
+                self.assertLessEqual(len(reads), 3)
+                self.assertTrue(all(a["card_color"] in app.CARD_COLORS for a in self.repo.state()["algorithms"]))
+
+    def test_repeated_save_keeps_unchanged_tests_but_can_clear_them(self):
+        cases = [{"input": "x", "output": "y"}]
+        saved = self.repo.create_problem(dict(platform="HDU", name="A", url="https://example.com/a",
+                                              language="cpp", tests=cases))
+        with mock.patch.object(self.repo, "_write_problem_tests", wraps=self.repo._write_problem_tests) as write:
+            changed = self.repo.update_problem(saved["id"], dict(version=saved["version"], code="// edit", tests=cases))
+            write.assert_not_called()
+            self.assertEqual(saved["tests"], changed["tests"])
+            cleared = self.repo.update_problem(saved["id"], dict(version=changed["version"], tests=[]))
+            write.assert_called_once()
+            self.assertEqual(cleared["tests"], [])
+
     def test_platform_statistics_normalize_each_problem_once(self):
         values = ['codeforces', 'Codeforces', 'AtCoder', 'acwing', 'luogu', '洛谷', 'nowcoder', 'CustomJudge']
         for index, platform in enumerate(values):

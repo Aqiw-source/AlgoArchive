@@ -83,7 +83,7 @@ async function main() {
         assert.equal(await page.locator('.sidebar-art img').getAttribute('data-art-image'),'debug','an older settings GET must not overwrite a completed artwork save');
         assert.equal(await page.locator('#sidebar-art-settings input[value="debug"]').isChecked(),true);
         await page.locator('[data-reset-sidebar-art]').click();
-        await page.waitForFunction(()=>document.querySelector('.sidebar-art img').dataset.artImage==='celebration');
+        await page.waitForFunction(()=>document.querySelector('.sidebar-art img').dataset.artImage==='library');
         await page.locator('[data-close-modal]').click();
       }finally{
         releasePut();releaseSettings();
@@ -97,7 +97,7 @@ async function main() {
       assert.equal(await artwork.getAttribute("data-art-image"), image);
       assert.equal(await artwork.evaluate(el => el.naturalWidth > 0), true);
     };
-    await checkImage("celebration");
+    await checkImage("library");
     for (const image of ["debug", "thinking", "celebration"]) {
       await page.locator('[data-sidebar-art-step="1"]').click();
       await page.waitForFunction(image => document.querySelector(".sidebar-art img").dataset.artImage === image, image);
@@ -112,7 +112,7 @@ async function main() {
     await page.locator("#open-profile-settings").click();
     await page.locator('[data-settings-tab="art"]').click();
     assert.equal(await page.locator('#sidebar-art-settings input[type="file"]').count(), 0);
-    assert.equal(await page.locator('#sidebar-art-settings input[name="image"]').count(), 3);
+    assert.equal(await page.locator('#sidebar-art-settings input[name="image"]').count(), 4);
     if(child){
       await page.route("**/api/settings/sidebar-art", route => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({error:"Injected artwork save failure"}) }));
       await page.locator('#sidebar-art-settings input[name="image"][value="debug"]').click();
@@ -149,7 +149,7 @@ async function main() {
     await page.locator("#open-profile-settings").click();
     await page.locator('[data-settings-tab="art"]').click();
     await page.locator("[data-reset-sidebar-art]").click();
-    await page.waitForFunction(() => !document.querySelector("#sidebar-art-shell").hidden && document.querySelector(".sidebar-art img").dataset.artImage === "celebration");
+    await page.waitForFunction(() => !document.querySelector("#sidebar-art-shell").hidden && document.querySelector(".sidebar-art img").dataset.artImage === "library");
     await page.locator("[data-close-modal]").click();
 
     for (const [kind, width, height] of [["problem", 1440, 1000], ["contest", 1440, 1000], ["problem", 390, 844], ["contest", 390, 844]]) {

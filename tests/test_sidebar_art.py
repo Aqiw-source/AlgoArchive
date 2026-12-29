@@ -17,13 +17,13 @@ class SidebarArtTests(unittest.TestCase):
     def preference(self):
         return self.repo.state().get("sidebar_art")
 
-    def test_default_is_visible_celebration_without_writing_settings(self):
+    def test_default_is_visible_library_without_writing_settings(self):
         before = list(self.repo.db.execute("SELECT * FROM settings ORDER BY key"))
-        self.assertEqual(self.preference(), {"image": "celebration", "hidden": False})
+        self.assertEqual(self.preference(), {"image": "library", "hidden": False})
         self.assertEqual(list(self.repo.db.execute("SELECT * FROM settings ORDER BY key")), before)
 
-    def test_all_three_images_and_hidden_state_survive_restart(self):
-        for image in ("debug", "thinking", "celebration"):
+    def test_all_four_images_and_hidden_state_survive_restart(self):
+        for image in ("library", "debug", "thinking", "celebration"):
             for hidden in (False, True):
                 expected = {"image": image, "hidden": hidden}
                 self.repo.update_sidebar_art(expected)
@@ -50,8 +50,8 @@ class SidebarArtTests(unittest.TestCase):
         self.repo.update_sidebar_art({"image": "thinking", "hidden": False})
         self.repo.restore_backup(backup["name"], confirmed=True)
         self.assertEqual(self.preference(), expected)
-        self.repo.update_sidebar_art({"image": "celebration", "hidden": False})
-        self.assertEqual(self.preference(), {"image": "celebration", "hidden": False})
+        self.repo.update_sidebar_art({"image": "library", "hidden": False})
+        self.assertEqual(self.preference(), {"image": "library", "hidden": False})
 
     def test_artwork_write_respects_migration_barrier(self):
         self.repo.maintenance = True
@@ -59,7 +59,7 @@ class SidebarArtTests(unittest.TestCase):
             self.repo.update_sidebar_art({"image": "debug", "hidden": False})
         self.assertEqual(error.exception.code, "storage_maintenance")
         self.repo.maintenance = False
-        self.assertEqual(self.preference(), {"image": "celebration", "hidden": False})
+        self.assertEqual(self.preference(), {"image": "library", "hidden": False})
 
     def test_artwork_reads_wait_for_in_flight_settings_transaction(self):
         started, finished = threading.Event(), threading.Event()
@@ -79,4 +79,4 @@ class SidebarArtTests(unittest.TestCase):
         finally:
             reader.join(2)
         self.assertFalse(reader.is_alive())
-        self.assertEqual(result, [{"image": "celebration", "hidden": False}])
+        self.assertEqual(result, [{"image": "library", "hidden": False}])

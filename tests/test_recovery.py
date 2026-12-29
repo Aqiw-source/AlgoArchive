@@ -117,6 +117,41 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(self.repo.get_problem(saved["id"])["code"], self.payload()["code"])
         self.assertEqual(len(list((self.data / "codes").glob("*"))), 1)
 
+    def test_interrupted_batch_replays_replaced_and_unwritten_files(self):
+        batch = [dict(self.payload(), number=str(i), name=f"Problem {i}",
+                      url=f"https://example.com/{i}", code=f"// case {i}\r\n") for i in range(4)]
+        replace = app.os.replace
+        completed = []
+
+        def fail_third(source, target):
+            if len(completed) == 2:
+                raise OSError("Interrupted in the middle of a batch")
+            replace(source, target)
+            completed.append(target)
+
+        with mock.patch.object(app.os, "replace", side_effect=fail_third), self.assertRaises(app.AppError) as error:
+            self.repo.import_problems({"problems": batch})
+        self.assertEqual(error.exception.code, "storage_pending")
+        self.assertEqual(len(completed), 2)
+        self.assertEqual(self.repo.db.execute("SELECT COUNT(*) FROM pending_files").fetchone()[0], 4)
+        self.reopen()
+        problems = sorted(self.repo.state()["problems"], key=lambda p: p["global_order"])
+        self.assertEqual([self.repo.get_problem(p["id"])["code"] for p in problems], [p["code"] for p in batch])
+        self.assertFalse(list((self.data / "codes").glob("*.pending")))
+        self.assert_clean_journal()
+
+    def test_failed_directory_sync_replays_both_sides_of_language_change(self):
+        saved = self.repo.create_problem(self.payload())
+        with mock.patch.object(self.repo, "_sync_directory", side_effect=OSError("sync failed")), \
+                self.assertRaises(app.AppError) as error:
+            self.repo.update_problem(saved["id"], dict(version=saved["version"], language="python", code="print(1)"))
+        self.assertEqual(error.exception.code, "storage_pending")
+        self.assertEqual(self.repo.db.execute("SELECT COUNT(*) FROM pending_files").fetchone()[0], 2)
+        self.reopen()
+        self.assertFalse((self.data / saved["code_path"]).exists())
+        self.assertEqual(self.repo.get_problem(saved["id"])["code"], "print(1)")
+        self.assert_clean_journal()
+
     def test_missing_code_reports_error_and_preserves_metadata(self):
         saved = self.repo.create_problem(self.payload())
         (self.data / saved["code_path"]).unlink()

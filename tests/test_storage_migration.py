@@ -261,6 +261,21 @@ class StorageMigrationTests(unittest.TestCase):
             explicit.resolve(),
         )
 
+    def test_configured_library_has_one_preflight_and_one_locked_check(self):
+        config_path = self.root / "config.json"
+        data_dir = self.root / "data"
+        with closing(app_module.Repository(data_dir)) as repo:
+            repo.create_problem(dict(name="P", platform="HDU", url="https://example.com/p",
+                                     language="cpp", code="int main() {}"))
+        app_module.save_user_config({"format": 1, "data_dir": str(data_dir.resolve())}, config_path)
+        with mock.patch.object(app_module.sys, "stdin", None), \
+                mock.patch.object(app_module, "inspect_data_directory",
+                               wraps=app_module.inspect_data_directory) as inspect, \
+                mock.patch.object(app_module.LocalServer, "serve_forever"):
+            status = app_module.main(["--config-path", str(config_path), "--port", "0", "--no-browser"])
+        self.assertEqual(status, 0)
+        self.assertEqual(inspect.call_args_list, [mock.call(data_dir.resolve())] * 2)
+
     def test_user_config_accepts_utf8_bom(self):
         config_path = self.root / "config" / "config.json"
         data_dir = self.root / "中文数据"

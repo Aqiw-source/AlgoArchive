@@ -361,7 +361,13 @@ class CppTestRunner:
                 if timed_out or output_limit.is_set() or self._stopped.is_set():
                     self._terminate_process(process)
                     break
-                output_limit.wait(min(0.01, max(0, deadline - time.monotonic())))
+                # Wake on process exit, including fast cases which used to spend
+                # most of their time waiting for the next output-limit poll.
+                try:
+                    process.wait(timeout=min(0.01, max(0, deadline - time.monotonic())))
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
             return_code = process.wait(timeout=5)
         finally:
             # Close descendants too, including inherited output handles after parent exit.

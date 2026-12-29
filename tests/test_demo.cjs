@@ -13,9 +13,9 @@ assert.ok(appVersion, "application version is available for current-release asse
 
 test("sidebar art preferences stay in the session and reject arbitrary images", () => {
   const s = createStore(createFixture());
-  const initial = { image: "celebration", hidden: false };
+  const initial = { image: "library", hidden: false };
   assert.deepEqual(s.request("GET", "/api/state").body.sidebar_art, initial);
-  for (const image of ["debug", "thinking", "celebration"]) {
+  for (const image of ["library", "debug", "thinking", "celebration"]) {
     const preference = { image, hidden: true };
     assert.equal(s.request("PUT", "/api/settings/sidebar-art", preference).status, 200);
     assert.deepEqual(s.request("GET", "/api/settings").body.settings.sidebar_art, preference);
@@ -109,6 +109,28 @@ test("state and details are isolated copies; a fresh store resets edits", () => 
   const original = store.request("GET", `/api/problems/${p.id}`).body.problem;
   assert.equal(store.request("PUT", `/api/problems/${p.id}`, { ...original, name: "edited" }).status, 200);
   assert.equal(createStore(fixture).request("GET", `/api/problems/${p.id}`).body.problem.name, original.name);
+});
+
+test("demo state counts shared entries and matches individual details after edits", () => {
+  const store = createStore(createFixture());
+  const read = route => store.request("GET", "/api/" + route).body;
+  const { contests, algorithms } = read("state");
+  const [first, second] = contests;
+  const tag = algorithms[0];
+  const saved = store.request("POST", "/api/problems", {
+    name: "Shared example", contest_ids: [first.id, second.id], algorithm_id: tag.id,
+  });
+  assert.equal(saved.status, 200);
+  const snippet = store.request("POST", `/api/algorithms/${tag.id}/snippets`, { title: "Extra" });
+  assert.equal(snippet.status, 200);
+  const state = read("state");
+  for (const c of [first, second]) {
+    const listed = state.contests.find(item => item.id === c.id);
+    assert.equal(listed.problem_count, c.problem_count + 1);
+    assert.deepEqual(listed, read("contests/" + c.id).contest);
+  }
+  assert.deepEqual(state.algorithms.find(a => a.id === tag.id), read("algorithms/" + tag.id).algorithm);
+  assert.deepEqual(state.problems.find(p => p.id === saved.body.problem.id), saved.body.problem);
 });
 
 test("code lock enforces versions and protects code, not metadata", () => {
@@ -226,6 +248,8 @@ test("static build supports project subpaths without shipping local data", () =>
       }
     }
     assert.ok(html.indexOf('class="topbar-status"') < html.indexOf('data-demo-download'));
+    const libraryImage = fs.readFileSync(path.join(out, "sidebar-art-library.png"));
+    assert.deepEqual([libraryImage.readUInt32BE(16),libraryImage.readUInt32BE(20)],[941,1672]);
     const sourceImage = fs.readFileSync(path.join(out, "sidebar-art.png"));
     assert.equal(sourceImage.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
     assert.equal(sourceImage.readUInt32BE(16), 938);
@@ -238,7 +262,7 @@ test("static build supports project subpaths without shipping local data", () =>
     }
     assert.ok(!/<img[^>]+src="[^" ]*sidebar-art-blended/.test(html), 'initial markup must not fetch art before preferences are known');
     assert.ok(fs.readFileSync(path.join(out,'app.js'),'utf8').includes("?v=20261117-local2210-r7"));
-    for (const file of ["sidebar-art-blended.webp", "sidebar-art-debug.png", "sidebar-art-thinking.png", "sidebar-art-debug-blended.webp", "sidebar-art-thinking-blended.webp", "platform-icons/leetcode.png", "platform-icons/poj.png"]) {
+    for (const file of ["sidebar-art-blended.webp", "sidebar-art-library.png", "sidebar-art-library-blended.webp", "sidebar-art-debug.png", "sidebar-art-thinking.png", "sidebar-art-debug-blended.webp", "sidebar-art-thinking-blended.webp", "platform-icons/leetcode.png", "platform-icons/poj.png"]) {
       assert.ok(fs.existsSync(path.join(out, file)), file);
     }
     const files = fs.readdirSync(out, { recursive: true }).map(String);
@@ -286,7 +310,7 @@ test("legacy demo fixtures receive six colors without changing source data", () 
 test("platform orders mirror versioning, membership and independent art reads",()=>{
   const fixture=createFixture();fixture.problems=[];fixture.contests=[];fixture.algorithms=[];
   const store=createStore(fixture),request=(method,url,body)=>store.request(method,url,body);
-  assert.deepEqual(request('GET','/api/settings/sidebar-art').body.sidebar_art,{image:'celebration',hidden:false});
+  assert.deepEqual(request('GET','/api/settings/sidebar-art').body.sidebar_art,{image:'library',hidden:false});
   const ids=[];for(let i=0;i<3;i++)ids.push(request('POST','/api/problems',{name:'p'+i,platform:'Codeforces',url:'note'+i,language:'cpp',code:''}).body.problem.id);
   let order=request('GET','/api/state').body.platform_problem_orders.codeforces;
   assert.deepEqual(order.problem_ids,ids);
@@ -324,6 +348,22 @@ test("demo platform reads avoid reconciling all platform memberships", () => {
     String.prototype.toLowerCase = original;
   }
   assert.equal(calls, 0, "read-only state requests must not normalize platform membership");
+});
+
+test("demo batch import appends in each contest independently and rejects invalid batches atomically", () => {
+  const store = createStore({
+    problems: [{ id: "old", name: "Old", contest_id: "a", contest_order: 3 }],
+    contests: [{ id: "a", version: 1 }, { id: "b", version: 1 }], algorithms: [],
+  });
+  const batch = [{ name: "One", contest_ids: ["a", "b"] }, { name: "Two", contest_id: "b" },
+    { name: "Three", contest_ids: ["b", "a"] }];
+  const send = problems => store.request("POST", "/api/problems/import", { problems });
+  assert.notEqual(send([...batch, { name: "Bad", contest_id: "unknown" }]).status, 200);
+  assert.equal(store.request("GET", "/api/state").body.problems.length, 1);
+  const result = send(batch);
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body.problems.map(p => p.contest_orders), [{ a: 4, b: 0 }, { b: 1 }, { b: 2, a: 5 }]);
+  assert.deepEqual(result.body.problems.map(p => p.contest_order), [4, 1, 2]);
 });
 
 test("demo batch import reconciles platform membership in one pass", () => {

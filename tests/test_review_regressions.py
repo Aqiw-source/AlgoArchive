@@ -213,6 +213,16 @@ class ReviewRunnerTests(unittest.TestCase):
         self.assertEqual(len(over["stdout"]), 256)
         self.assertTrue(stderr["stderr_truncated"])
 
+    def test_overflow_stops_a_process_that_would_keep_running(self):
+        with mock.patch.object(cph_runner, "MAX_CAPTURE_BYTES", 64):
+            result = self.execute(
+                'import time; print("x" * 128, flush=True); time.sleep(5)', timeout_seconds=2)
+        self.assertTrue(result["output_limited"])
+        self.assertTrue(result["stdout_truncated"])
+        self.assertFalse(result["timed_out"])
+        self.assertEqual(len(result["stdout"]), 64)
+        self.assertIsNone(self.runner._active_process)
+
     def test_stop_while_input_is_unread_cleans_up(self):
         with concurrent.futures.ThreadPoolExecutor() as pool:
             future = pool.submit(self.execute, "import time; time.sleep(2)",

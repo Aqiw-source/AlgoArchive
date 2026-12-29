@@ -61,6 +61,25 @@ async function main() {
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const rectReads = await page.evaluate(() => { window.__selectionMeasureTracking = false; return window.__selectionMeasureCalls; });
     assert.ok(rectReads <= 2, `one frame should measure the active selection once; range reads: ${rectReads}`);
+    const block = page.locator(".code-selection-block");
+    assert.equal(await block.count(), 1, "selection must be drawn");
+    const duplicateReads = await page.evaluate(async () => {
+      window.__selectionMeasureCalls = 0;
+      window.__selectionMeasureTracking = true;
+      document.dispatchEvent(new Event("selectionchange"));
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      window.__selectionMeasureTracking = false;
+      return window.__selectionMeasureCalls;
+    });
+    assert.equal(duplicateReads, 0, "a delayed event must not measure unchanged endpoints again");
+    await code.fill("abcdefghij\n".repeat(120));
+    await code.evaluate(area => area.setSelectionRange(0, 17));
+    await page.waitForFunction(() => document.querySelectorAll(".code-selection-block").length === 2);
+    const top = await block.first().evaluate(el => parseFloat(el.style.top));
+    await code.evaluate(area => { area.scrollTop += 20; });
+    await page.waitForFunction(before => parseFloat(document.querySelector(".code-selection-block").style.top) < before, top);
+    await code.evaluate(area => area.setSelectionRange(4, 4));
+    await page.waitForFunction(() => !document.querySelector(".code-selection-block"));
     console.log(JSON.stringify({ passed: true, unchangedLineNumberWrites: 0, newLineNumberWrites: 1, selectionRangeReads: rectReads, browser: browser.version() }, null, 2));
   } finally {
     await browser?.close();

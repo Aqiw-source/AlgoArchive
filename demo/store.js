@@ -13,7 +13,7 @@
 
   function createStore(fixture, options = {}) {
     const data = copy(fixture);
-    data.sidebar_art = data.sidebar_art || { image: "celebration", hidden: false };
+    data.sidebar_art = data.sidebar_art || { image: "library", hidden: false };
     data.platform_problem_orders = data.platform_problem_orders || {};
     const nextColors = { algorithm: 0, contest: 0 };
     for (const [kind, collection] of [["algorithm", "algorithms"], ["contest", "contests"]]) {
@@ -46,7 +46,11 @@
     };
     const memberships = p => p.contest_ids || (p.contest_id ? [p.contest_id] : []);
     const orderIn = (p,id) => p.contest_orders?.[id] ?? p.contest_order ?? 0;
-    const getProblem = p => ({ ...p, contest_ids: [...memberships(p)], contest_title: data.contests.find(c => c.id === p.contest_id)?.title || null, algorithm_name: data.algorithms.find(a => a.id === p.algorithm_id)?.name || null });
+    const problemView = (p, contest, algorithm) => ({
+      ...p, contest_ids: [...memberships(p)], contest_title: contest?.title || null, algorithm_name: algorithm?.name || null,
+    });
+    const getProblem = p => problemView(p, data.contests.find(c => c.id === p.contest_id),
+      data.algorithms.find(a => a.id === p.algorithm_id));
     const getAlgorithm = a => ({ ...a, snippets: snippets.filter(s => s.algorithm_id === a.id), problem_count: data.problems.filter(p => p.algorithm_id === a.id).length });
     const getContest = c => ({ ...c, problem_count: data.problems.filter(p => memberships(p).includes(c.id)).length });
     const platformKey = value => {
@@ -84,8 +88,26 @@
       }
     }
     syncPlatformOrders();
-    const state = () => ({ ...data, problems: data.problems.map(getProblem), contests: data.contests.map(getContest), algorithms: data.algorithms.map(getAlgorithm) });
-    const validate = (kind, payload, old = null) => {
+    function state() {
+      // Count memberships and group templates in one pass per collection.
+      const contests = data.contests.map(c => ({ ...c, problem_count: 0 }));
+      const algorithms = data.algorithms.map(a => ({ ...a, snippets: [], problem_count: 0 }));
+      const byContest = new Map(contests.map(c => [c.id, c]));
+      const byAlgorithm = new Map(algorithms.map(a => [a.id, a]));
+      for (const snippet of snippets) byAlgorithm.get(snippet.algorithm_id)?.snippets.push(snippet);
+      const problems = data.problems.map(p => {
+        const algorithm = byAlgorithm.get(p.algorithm_id);
+        if (algorithm) algorithm.problem_count++;
+        const problem = problemView(p, byContest.get(p.contest_id), algorithm);
+        for (const id of problem.contest_ids) {
+          const contest = byContest.get(id);
+          if (contest) contest.problem_count++;
+        }
+        return problem;
+      });
+      return { ...data, problems, contests, algorithms };
+    }
+    const validate = (kind, payload, old = null, allocateOrder = nextContestOrder) => {
       const p = copy(payload);
       delete p.version; delete p.id; delete p.created_at; delete p.updated_at; delete p.card_color;
       if (kind === "problem" || kind === "snippet") {
@@ -119,7 +141,7 @@
         ids.forEach(id=>find(data.contests,id));
         p.contest_ids=[...previous.filter(id=>ids.includes(id)),...ids.filter(id=>!previous.includes(id))];
         p.contest_id=p.contest_ids[0]||null;
-        p.contest_orders=Object.fromEntries(ids.map(id=>[id,previous.includes(id)?orderIn(old,id):nextContestOrder(id)]));
+        p.contest_orders=Object.fromEntries(ids.map(id=>[id,previous.includes(id)?orderIn(old,id):allocateOrder(id)]));
       }
       if (!old && p.contest_id && p.platform === undefined) {
         p.platform = find(data.contests, p.contest_id).platform;
@@ -134,7 +156,7 @@
     const touchContests = ids => new Set(ids.filter(Boolean)).forEach(id => touch(find(data.contests, id)));
     const insertProblem = p => {
       const item = { ...base(), platform: "", number: "", name: "", language: "cpp", code: "", code_locked: false, url: "", tests: [], contest_id: null, algorithm_id: null,
-        global_order: data.problems.length, algorithm_order: data.problems.length, ...p, contest_order: nextContestOrder(p.contest_id) };
+        global_order: data.problems.length, algorithm_order: data.problems.length, ...p, contest_order: p.contest_orders[p.contest_id] ?? 0 };
       data.problems.push(item);
       touchContests(memberships(item));
       return getProblem(item);
@@ -142,7 +164,7 @@
     function dispatch(method, route, payload) {
       if (method === "GET" && route === "/api/state") return state();
       if (method === "GET" && route === "/api/settings") return { settings: {
-        version: options.version || globalThis.__DEMO_VERSION__ || "2.7.6", address: options.address || "GitHub Pages · 在线演示", database_schema: "演示内存数据",
+        version: options.version || globalThis.__DEMO_VERSION__ || "2.8.0", address: options.address || "GitHub Pages · 在线演示", database_schema: "演示内存数据",
         data_dir: "当前页面内存（刷新重置）", config_path: "不适用（在线演示）", log_path: "不适用（在线演示）", backup_dir: "不适用（在线演示）",
         browser: { mode: "default", window_mode: "tab" },
         sidebar_art: data.sidebar_art,
@@ -151,7 +173,7 @@
       if (method === "GET" && route === "/api/settings/sidebar-art") return {sidebar_art:data.sidebar_art};
       if (method === "GET" && route === "/api/backups") return { backups: [] };
       if (method === "PUT" && route === "/api/settings/sidebar-art") {
-        if (!["debug", "thinking", "celebration"].includes(payload.image) || typeof payload.hidden !== "boolean") fail("请选择内置侧栏插画，并指定是否隐藏。");
+        if (!["library", "debug", "thinking", "celebration"].includes(payload.image) || typeof payload.hidden !== "boolean") fail("请选择内置侧栏插画，并指定是否隐藏。");
         data.sidebar_art = { image: payload.image, hidden: payload.hidden };
         return { sidebar_art: data.sidebar_art };
       }
@@ -181,7 +203,20 @@
       }
       if (method === "POST" && route === "/api/problems/import") {
         if (!Array.isArray(payload.problems) || payload.problems.length < 1 || payload.problems.length > 200) fail("单次导入 1-200 道题目。");
-        const prepared = payload.problems.map(p => validate("problem", p));
+        // Reserve independent positions before insertion, without mutating the store
+        // if a later record in the same batch fails validation.
+        const positions = new Map();
+        for (const problem of data.problems) {
+          for (const id of memberships(problem)) {
+            positions.set(id, Math.max(positions.get(id) ?? 0, orderIn(problem, id) + 1));
+          }
+        }
+        const allocateOrder = id => {
+          const next = positions.get(id) ?? 0;
+          positions.set(id, next + 1);
+          return next;
+        };
+        const prepared = payload.problems.map(p => validate("problem", p, null, allocateOrder));
         const imported = prepared.map(insertProblem);
         syncPlatformOrders();
         return { count: imported.length, imported: imported.length, problems: imported, warnings: [] };
@@ -259,7 +294,6 @@
               && platformKey(p.platform) !== problemKey(item);
             if (kind === "problem") {
               const nextContest = p.contest_id === undefined ? item.contest_id : p.contest_id;
-              if (nextContest !== item.contest_id) p.contest_order = nextContestOrder(nextContest);
               touchContests([...memberships(item),...p.contest_ids]);
               p.contest_order=p.contest_orders[nextContest]??0;
             }

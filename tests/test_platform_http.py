@@ -45,10 +45,51 @@ class PlatformHttpTests(unittest.TestCase):
         with response:
             return response.status, response.headers, response.read()
 
+    def test_state_delta_tracks_edits_deletions_and_stale_windows(self):
+        repo = self.server.repo
+        def read(token):
+            req = urllib.request.Request(self.base + "/api/state", headers={"X-AlgoArchive-State": token})
+            with urllib.request.urlopen(req, timeout=5) as response:
+                return json.load(response)
+
+        def merge(base, update):
+            self.assertEqual(update["base"], base["revision"])
+            result = {**base, **update["delta"], "revision": update["revision"]}
+            if "problem_segments" in update:
+                rows = []
+                for part in update["problem_segments"]:
+                    if isinstance(part, list):
+                        rows.extend(base["problems"][part[0]:part[0]+part[1]])
+                    else:
+                        rows.append(part)
+                result["problems"] = rows
+            self.assertEqual({k:v for k,v in result.items() if k != "revision"}, repo.state())
+            return result
+
+        repo.import_problems({"problems": [
+            {"name": str(i), "url": f"https://example.com/{i}", "platform": "AcWing",
+             "language": "cpp", "code": "// demo"} for i in range(50)]})
+        initial = read("initial")
+        first = initial["problems"][-1]
+        with mock.patch.object(repo, "state", side_effect=AssertionError("unexpected scan")):
+            self.assertEqual(read(initial["revision"])["delta"], {})
+        obj = repo.update_problem(first["id"], {"name":"changed", "version":first["version"]})
+        change = read(initial["revision"])
+        self.assertLess(len(json.dumps(change)), len(json.dumps(initial)) // 4)
+        edited = merge(initial, change)
+        self.assertIn("problems", read(initial["revision"]))
+        repo.delete_problem(obj["id"], {"version":obj["version"], "confirmed":True})
+        deleted = merge(edited, read(edited["revision"]))
+        repo.update_sidebar_art({"image":"debug", "hidden":True})
+        art = read(deleted["revision"])
+        self.assertNotIn("problem_segments", art)
+        merge(deleted, art)
+        self.assertEqual(json.loads(self.request("/api/state")[2]),repo.state())
+
     def test_independent_preference_read_and_platform_rest_contract(self):
         status, _, raw = self.request("/api/settings/sidebar-art")
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(raw), {"sidebar_art": {"image": "celebration", "hidden": False}})
+        self.assertEqual(json.loads(raw), {"sidebar_art": {"image": "library", "hidden": False}})
         status, _, raw = self.request("/api/platforms/acwing/problems/order", "PUT", {"version": 1, "problem_ids": []})
         self.assertEqual(status, 200)
         self.assertEqual(json.loads(raw), {"platform": "acwing", "platform_order_version": 2, "problem_ids": []})

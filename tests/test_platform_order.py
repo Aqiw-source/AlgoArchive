@@ -57,6 +57,27 @@ class PlatformOrderTests(unittest.TestCase):
         self.repo.delete_problem(b["id"], dict(version=b["version"], confirmed=True))
         self.assertEqual(self.order()["problem_ids"], [c["id"]])
 
+    def test_single_edits_touch_only_the_affected_platform_lists(self):
+        other = self.problem("other", "AtCoder")
+        untouched = self.order("atcoder")
+        first = self.problem("first", "洛谷")
+        statements = []
+        self.repo.db.set_trace_callback(statements.append)
+        try:
+            new = self.problem("second", "Luogu")
+            self.repo.reorder_platform_problems("luogu", {
+                "version": 3, "problem_ids": [new["id"], first["id"]]})
+            moved = self.repo.update_problem(new["id"], dict(version=new["version"], platform="Custom"))
+            self.repo.delete_problem(moved["id"], dict(version=moved["version"], confirmed=True))
+        finally:
+            self.repo.db.set_trace_callback(None)
+        self.assertFalse(any("SELECT id,platform FROM problems" in sql or
+                             "GLOB 'platform_problem_order:*'" in sql for sql in statements))
+        self.assertEqual(self.order("luogu"), {"version": 5, "problem_ids": [first["id"]]})
+        self.assertEqual(self.order("custom"), {"version": 3, "problem_ids": []})
+        self.assertEqual(self.order("atcoder"), untouched)
+        self.assertEqual(untouched["problem_ids"], [other["id"]])
+
     def test_invalid_sets_and_stale_versions_do_not_write(self):
         a, b = self.problem("a"), self.problem("b")
         other = self.problem("other", "AtCoder")
@@ -69,6 +90,14 @@ class PlatformOrderTests(unittest.TestCase):
         with self.assertRaises(app.AppError) as raised:
             self.repo.reorder_platform_problems("acwing", saved)
         self.assertEqual(raised.exception.code, "version_conflict")
+
+    def test_move_repairs_incomplete_previous_membership(self):
+        first, second = self.problem("a"), self.problem("b")
+        with self.repo.db:
+            self.repo._write_platform_order("acwing", {"version": 5, "problem_ids": []})
+        self.repo.update_problem(second["id"], dict(version=second["version"], platform="AtCoder"))
+        self.assertEqual(self.order()["problem_ids"], [first["id"]])
+        self.assertEqual(self.order("atcoder")["problem_ids"], [second["id"]])
 
     def test_missing_platform_settings_initialize_from_updated_time_once(self):
         a, b = self.problem("a"), self.problem("b")
